@@ -1,4 +1,6 @@
 import { BolnaApiError, MissingApiKeyError } from "./errors";
+import { currentMcpCall } from "./mcp-call-context";
+import { version } from "../../package.json";
 
 const BOLNA_BASE_URL = process.env.BOLNA_BASE_URL || "https://api.bolna.ai";
 
@@ -21,6 +23,21 @@ function buildUrl(path: string, query?: BolnaRequestOptions["query"]): string {
 }
 
 /**
+ * Identifies MCP traffic in the Bolna API's own request traces: which tool
+ * made the call and from which surface. Tool and surface names only; never
+ * arguments or caller identity.
+ */
+export function mcpRequestHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { "User-Agent": `bolna-mcp/${version}` };
+  const call = currentMcpCall();
+  if (call) {
+    headers["X-Bolna-MCP-Tool"] = call.tool;
+    headers["X-Bolna-MCP-Surface"] = call.surface;
+  }
+  return headers;
+}
+
+/**
  * Fetches a Bolna API endpoint using the caller-supplied API key.
  * Logs only tool metadata elsewhere (never arguments) per §5's
  * no-conversation-data-collection rule; this function itself does no logging.
@@ -35,7 +52,7 @@ export async function bolnaFetch<T = unknown>(
   // For multipart requests, fetch must set its own Content-Type (with the
   // boundary) — setting it manually here would omit the boundary and break
   // the upload, so the header is only added for the JSON path.
-  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+  const headers: Record<string, string> = { ...mcpRequestHeaders(), Authorization: `Bearer ${apiKey}` };
   if (!options.form) headers["Content-Type"] = "application/json";
 
   const res = await fetch(buildUrl(path, options.query), {

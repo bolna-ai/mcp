@@ -530,6 +530,22 @@ Set `BOLNA_API_KEY` as a Vercel environment variable only if you want a
 server-wide fallback for testing; production callers should supply their own
 key via the Authorization header.
 
+## Request headers
+
+Every Bolna API call a tool makes carries headers that identify MCP traffic
+in the API's own request traces:
+
+| Header | Value |
+|---|---|
+| `User-Agent` | `bolna-mcp/<version>` (from `package.json`) |
+| `X-Bolna-MCP-Tool` | the tool that made the call, e.g. `get_agent` |
+| `X-Bolna-MCP-Surface` | `full` (`/api/mcp`), `connector` (`/api/connector/mcp`) or `stdio` |
+
+They carry names only, never tool arguments or caller identity. The tool
+name is set once in `src/lib/mcp-call-context.ts`, installed before tool
+registration, so new tools get it without extra code. `search_docs` and
+`get_doc` read docs.bolna.ai directly and make no Bolna API calls.
+
 ## Test with MCP Inspector
 
 ```bash

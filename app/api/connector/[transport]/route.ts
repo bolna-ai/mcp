@@ -15,6 +15,7 @@ import { DIRECTORY_TOOLS, restrictToDirectorySurface } from "../../../../src/too
  */
 const route = createBolnaMcpRoute({
   basePath: "/api/connector",
+  surface: "connector",
   instructions: CONNECTOR_INSTRUCTIONS,
   resourceMetadataPath: "/.well-known/oauth-protected-resource/api/connector/mcp",
   configureServer: (server) => restrictToDirectorySurface(server, DIRECTORY_TOOLS),
