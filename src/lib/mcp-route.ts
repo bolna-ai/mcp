@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerAllTools } from "../tools/index";
 import { SERVER_INSTRUCTIONS } from "../tools/prompts";
 import { verifyToken } from "./auth";
+import { trackMcpToolCalls, type McpSurface } from "./mcp-call-context";
 
 export interface McpRouteOptions {
   /** URL prefix the transport is mounted under, e.g. "/api" -> /api/mcp. */
@@ -19,6 +20,8 @@ export interface McpRouteOptions {
   resourceMetadataPath?: string;
   /** Server-level `instructions`, trimmed to match a restricted surface. */
   instructions?: string;
+  /** Sent to the Bolna API as X-Bolna-MCP-Surface on every call a tool makes. */
+  surface?: McpSurface;
 }
 
 // A lone JSON-RPC request, or a batch (array) of them.
@@ -58,9 +61,11 @@ export function createBolnaMcpRoute({
   configureServer,
   resourceMetadataPath = "/.well-known/oauth-protected-resource",
   instructions = SERVER_INSTRUCTIONS,
+  surface = "full",
 }: McpRouteOptions) {
   const handler = createMcpHandler(
     (server) => {
+      trackMcpToolCalls(server, surface);
       configureServer?.(server);
       registerAllTools(server);
     },
