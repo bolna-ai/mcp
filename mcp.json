@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "bolna": {
+      "url": "https://mcp.bolna.ai/api/mcp"
+    }
+  }
+}

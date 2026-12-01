@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "bolna",
+  "displayName": "Bolna",
+  "version": "0.1.0",
+  "description": "Manage Bolna voice AI agents, calls, batches, phone numbers, SIP trunks, workflows and more from your AI agent. Sign in with your Bolna account.",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "List my Bolna agents and their status",
+    "Show me the transcript of my last failed call",
+    "What's my Bolna wallet balance?"
+  ],
+  "author": {
+    "name": "Bolna",
+    "url": "https://bolna.ai"
+  },
+  "homepage": "https://mcp.bolna.ai",
+  "repository": "https://github.com/bolna-ai/mcp",
+  "license": "MIT",
+  "keywords": [
+    "voice-ai",
+    "telephony",
+    "phone-calls",
+    "agents",
+    "bolna"
+  ]
+}

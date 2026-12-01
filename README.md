@@ -408,6 +408,29 @@ Add to `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
 }
 ```
 
+Or install the **Bolna** plugin from the Cursor Marketplace (once listed). It
+uses `.cursor-plugin/plugin.json` + `mcp.json` from this repo, connects with
+just the URL and signs you in with your Bolna account (OAuth), no key needed.
+
+### Antigravity
+
+Install the **Bolna** plugin from the Antigravity Marketplace (once listed),
+or add it to `~/.gemini/config/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "bolna": {
+      "serverUrl": "https://mcp.bolna.ai/api/mcp"
+    }
+  }
+}
+```
+
+Antigravity signs you in with your Bolna account (OAuth) when the server
+connects. The plugin uses `.antigravity-plugin/plugin.json` + `mcp_config.json`
+from this repo.
+
 ### Windsurf
 
 Add to `~/.codeium/windsurf/mcp_config.json`:
