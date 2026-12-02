@@ -66,6 +66,7 @@ import { registerWorkflowEditTools } from "./workflow-edit";
 import { registerWorkflowCampaignsTools } from "./workflow-campaigns";
 import { registerWorkflowExecutionsTools } from "./workflow-executions";
 import { registerGraphAgentsTools } from "./graph-agents";
+import { registerMigrationTools } from "./migrate";
 import { registerExtractionPrompts } from "./prompts";
 import { registerVoicePromptPrompt } from "./prompt-voice";
 import { registerGraphAgentPrompt } from "./prompt-graph-agent";
@@ -101,4 +102,5 @@ export function registerAllTools(server: McpServer) {
   registerWorkflowCampaignsTools(server);
   registerWorkflowExecutionsTools(server);
   registerGraphAgentsTools(server);
+  registerMigrationTools(server);
 }
