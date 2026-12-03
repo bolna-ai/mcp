@@ -4,7 +4,7 @@
   "display_name": "Bolna Voice AI",
   "version": "0.1.0",
   "description": "Manage Bolna voice AI agents, calls, batches, phone numbers, SIP trunks, and more from Claude.",
-  "long_description": "Local MCP server wrapping the Bolna Voice AI REST API: 123 tools covering agents, call executions, batches, dispositions, extraction categories, phone numbers, inbound routing, SIP trunks, sub-accounts, TTS voices/providers, workflows, graph agents, and documentation search. Requires a Bolna API key from your Bolna dashboard.",
+  "long_description": "Local MCP server wrapping the Bolna Voice AI REST API: 125 tools covering agents, call executions, batches, dispositions, extraction categories, phone numbers, inbound routing, SIP trunks, sub-accounts, TTS voices/providers, workflows, graph agents, platform migrations, and documentation search. Requires a Bolna API key from your Bolna dashboard.",
   "author": {
     "name": "Bolna",
     "url": "https://github.com/bolna-ai"
@@ -163,7 +163,9 @@
     { "name": "get_graph_agent", "description": "A graph agent's nodes, edges, routing settings, and a validation report." },
     { "name": "update_graph_agent", "description": "Replace or edit a graph agent's graph, keeping the rest of the agent. Validated before saving." },
     { "name": "validate_graph_agent", "description": "Check a graph against the graph editor's rules without saving." },
-    { "name": "send_graph_agent_event", "description": "Push a named event into a live graph-agent call." }
+    { "name": "send_graph_agent_event", "description": "Push a named event into a live graph-agent call." },
+    { "name": "migrate_preview", "description": "Read-only migration preview from ElevenLabs, Vapi, or LiveKit SIP into Bolna with a gap report and cutover artifacts." },
+    { "name": "migrate_apply", "description": "Apply a full-platform migration from ElevenLabs, Vapi, or LiveKit SIP into Bolna in dependency order (requires confirm=true)." }
   ],
   "tools_generated": false,
   "compatibility": {
