@@ -56,6 +56,38 @@ function parseRpcResponseBody(text: string): { result?: unknown; error?: unknown
   }
 }
 
+
+// --- Per-IP rate limiting -------------------------------------------------
+// In-memory fixed window, so it is per serverless instance: a burst from one
+// IP mostly lands on warm instances and gets capped, but it is a cost guard,
+// not an exact global quota. Set MCP_RATE_LIMIT_PER_MIN=0 to disable.
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT = Number(process.env.MCP_RATE_LIMIT_PER_MIN ?? 300);
+const rateBuckets = new Map<string, { windowStart: number; count: number }>();
+
+function clientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  return (fwd ? (fwd.split(",")[0] ?? "").trim() : req.headers.get("x-real-ip")) || "unknown";
+}
+
+// Returns seconds to wait if the caller is over the limit, otherwise null.
+function checkRateLimit(ip: string, now = Date.now()): number | null {
+  if (!RATE_LIMIT || RATE_LIMIT < 0 || ip === "unknown") return null;
+  if (rateBuckets.size > 5000) {
+    for (const [k, b] of rateBuckets) {
+      if (now - b.windowStart >= RATE_WINDOW_MS) rateBuckets.delete(k);
+    }
+  }
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || now - bucket.windowStart >= RATE_WINDOW_MS) {
+    rateBuckets.set(ip, { windowStart: now, count: 1 });
+    return null;
+  }
+  bucket.count += 1;
+  if (bucket.count <= RATE_LIMIT) return null;
+  return Math.max(1, Math.ceil((bucket.windowStart + RATE_WINDOW_MS - now) / 1000));
+}
+
 export function createBolnaMcpRoute({
   basePath,
   configureServer,
@@ -163,5 +195,51 @@ export function createBolnaMcpRoute({
     return response;
   }
 
-  return { GET: authHandler, POST: loggedPost, DELETE: authHandler };
+  /**
+   * Outermost wrapper for every method: caps requests per IP, and logs who
+   * sent any non-2xx response. The SDK rejects some bad requests (400/405/406)
+   * before our own logging runs, so without this a misbehaving client leaves
+   * no IP or user agent in `vercel logs`.
+   */
+  function guarded(inner: (req: Request) => Promise<Response>) {
+    return async (req: Request): Promise<Response> => {
+      const ip = clientIp(req);
+      const retryAfter = checkRateLimit(ip);
+      let response: Response;
+      let limited = false;
+      if (retryAfter !== null) {
+        limited = true;
+        response = new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            error: { code: -32029, message: "Too many requests. Slow down and retry shortly." },
+            id: null,
+          }),
+          {
+            status: 429,
+            headers: { "content-type": "application/json", "retry-after": String(retryAfter) },
+          }
+        );
+      } else {
+        response = await inner(req);
+      }
+      if (response.status >= 400) {
+        console.warn("[mcp] non_2xx", {
+          surface: basePath,
+          method: req.method,
+          status: response.status,
+          rateLimited: limited,
+          ip,
+          userAgent: req.headers.get("user-agent"),
+          auth: describeAuth(req.headers.get("authorization")),
+          accept: req.headers.get("accept"),
+          contentType: req.headers.get("content-type"),
+          sessionId: req.headers.get("mcp-session-id"),
+        });
+      }
+      return response;
+    };
+  }
+
+  return { GET: guarded(authHandler), POST: guarded(loggedPost), DELETE: guarded(authHandler) };
 }
