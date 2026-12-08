@@ -25,12 +25,12 @@ const RESOURCE_KINDS = [
 
 const baseMigrationInput = {
   source: z
-    .enum(["elevenlabs", "vapi", "livekit"])
-    .describe("Source voice platform to migrate via API (elevenlabs, vapi, or livekit for SIP/numbers). For LiveKit/Pipecat local codebases, use the @bolna/migrate CLI or migrate-to-bolna skill."),
+    .enum(["elevenlabs", "vapi", "retell", "livekit"])
+    .describe("Source voice platform to migrate via API (elevenlabs, vapi, retell, or livekit for SIP/numbers). For LiveKit/Pipecat local codebases, use the @bolna/migrate CLI or migrate-to-bolna skill."),
   source_api_key: z
     .string()
     .min(1)
-    .describe("Source platform API key (ElevenLabs xi-api-key, Vapi Bearer key, or LiveKit API key). Used only for this call and never stored."),
+    .describe("Source platform API key (ElevenLabs xi-api-key, Vapi Bearer key, Retell API key, or LiveKit API key). Used only for this call and never stored."),
   livekit_url: z.string().optional().describe("LiveKit server/cloud URL (required when source=livekit)."),
   livekit_api_secret: z.string().optional().describe("LiveKit API secret (required when source=livekit)."),
   agent_ids: z.array(z.string()).optional().describe("Optional list of specific agent/assistant IDs to migrate."),
@@ -49,7 +49,7 @@ export function registerMigrationTools(server: McpServer) {
     {
       title: "Preview platform migration to Bolna",
       description:
-        "Dry-run migration from ElevenLabs, Vapi, or LiveKit SIP into Bolna. Reads source resources, validates against your Bolna account, and returns the exact migration plan, gap report (migrated / partial / manual / unsupported), and cutover checklist without creating anything.",
+        "Dry-run migration from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna. Reads source resources, validates against your Bolna account, and returns the exact migration plan, gap report (migrated / partial / manual / unsupported), and cutover checklist without creating anything.",
       inputSchema: baseMigrationInput,
       annotations: { title: "Preview migration", readOnlyHint: true, openWorldHint: true },
     },
@@ -80,7 +80,7 @@ export function registerMigrationTools(server: McpServer) {
     {
       title: "Apply platform migration to Bolna",
       description:
-        "Executes a full-platform migration from ElevenLabs, Vapi, or LiveKit SIP into Bolna in dependency order (sub-account -> KBs -> agents/graph_agents -> dispositions -> /trunk/* SIP trunks -> batches). Always run migrate_preview first and pass confirm=true.",
+        "Executes a full-platform migration from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna in dependency order (sub-account -> KBs -> agents/graph_agents -> dispositions -> /trunk/* SIP trunks -> batches). Always run migrate_preview first and pass confirm=true.",
       inputSchema: {
         ...baseMigrationInput,
         sub_account_name: z
