@@ -301,14 +301,16 @@ validate the graph, and push events into live calls.
 
 ### Migration
 
-Move agents, workflows, tools, knowledge bases, dispositions, and SIP trunks
-from ElevenLabs, Vapi, or LiveKit SIP into Bolna (powered by
-[`@bolna/migrate`](https://www.npmjs.com/package/@bolna/migrate)).
+Move agents, workflows, tools, knowledge bases, dispositions, SIP trunks, and
+campaigns from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna (powered by
+[`@bolna/migrate`](https://www.npmjs.com/package/@bolna/migrate)). Pipecat and
+LiveKit agent code are read from local folders, so use the `@bolna/migrate` CLI
+(`bolna migrate` in the Bolna CLI) for those.
 
 | Tool | Type | Description |
 |---|---|---|
 | `migrate_preview` | Read | Read-only dry run: extracts source resources and returns the Bolna migration plan, gap report, and cutover artifacts without creating anything. |
-| `migrate_apply` | Write | Creates migrated resources in Bolna in dependency order and returns a rollbackable manifest. Requires `confirm: true`. |
+| `migrate_apply` | Write | Creates migrated resources in Bolna in dependency order and returns a rollbackable manifest. Requires `confirm: true`. Not idempotent: running it twice creates duplicates, so keep the manifest to undo a run (`bolna migrate --rollback <manifest>`). |
 
 ### Account & documentation
 

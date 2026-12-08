@@ -164,8 +164,8 @@
     { "name": "update_graph_agent", "description": "Replace or edit a graph agent's graph, keeping the rest of the agent. Validated before saving." },
     { "name": "validate_graph_agent", "description": "Check a graph against the graph editor's rules without saving." },
     { "name": "send_graph_agent_event", "description": "Push a named event into a live graph-agent call." },
-    { "name": "migrate_preview", "description": "Read-only migration preview from ElevenLabs, Vapi, or LiveKit SIP into Bolna with a gap report and cutover artifacts." },
-    { "name": "migrate_apply", "description": "Apply a full-platform migration from ElevenLabs, Vapi, or LiveKit SIP into Bolna in dependency order (requires confirm=true)." }
+    { "name": "migrate_preview", "description": "Read-only migration preview from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna with a gap report and cutover artifacts." },
+    { "name": "migrate_apply", "description": "Apply a full-platform migration from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna in dependency order (requires confirm=true; not idempotent)." }
   ],
   "tools_generated": false,
   "compatibility": {
