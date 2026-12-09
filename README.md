@@ -304,8 +304,8 @@ validate the graph, and push events into live calls.
 | Tool | Type | Description |
 |---|---|---|
 | `get_user_info` | Read | Account profile, wallet balance, concurrency limits. |
-| `search_docs` | Read | Search the Bolna documentation site for matching pages. |
-| `get_doc` | Read | Fetch the full markdown content of a Bolna documentation page. |
+| `search_docs` | Read | Search the Bolna docs. Returns the best-matching passages (with a section link to cite) and matching pages; optional `area` limits it to one part of the docs. |
+| `get_doc` | Read | Fetch a Bolna docs page as markdown. Pass `section` for one section; long pages come back in parts (`max_chars`, `offset`). |
 
 Not exposed as a tool, all for the same reason — each needs either a raw
 file upload or a third-party secret as its request body, neither of which
