@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { handleMigrateApply, handleMigratePreview } from "@bolna/migrate/mcp";
 import { getApiKey } from "../lib/auth";
-import { toErrorResult } from "../lib/errors";
+import { BolnaApiError, MissingApiKeyError, toErrorResult } from "../lib/errors";
 import { apiKeyOverrideSchema } from "./schemas";
 
 const jsonResult = (data: unknown) => ({
@@ -43,6 +43,16 @@ const baseMigrationInput = {
   api_key: apiKeyOverrideSchema(),
 };
 
+// Migration errors come from the source platform or from input checks, not only from Bolna,
+// so the generic "Failed to reach the Bolna API" prefix would mislead.
+function migrationError(err: unknown) {
+  if (err instanceof BolnaApiError || err instanceof MissingApiKeyError) return toErrorResult(err);
+  return {
+    content: [{ type: "text" as const, text: `Migration failed: ${err instanceof Error ? err.message : String(err)}` }],
+    isError: true as const,
+  };
+}
+
 export function registerMigrationTools(server: McpServer) {
   server.registerTool(
     "migrate_preview",
@@ -70,7 +80,7 @@ export function registerMigrationTools(server: McpServer) {
         );
         return jsonResult(result);
       } catch (err) {
-        return toErrorResult(err);
+        return migrationError(err);
       }
     }
   );
@@ -80,7 +90,7 @@ export function registerMigrationTools(server: McpServer) {
     {
       title: "Apply platform migration to Bolna",
       description:
-        "Executes a full-platform migration from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna in dependency order (sub-account -> KBs -> agents/graph_agents -> dispositions -> /trunk/* SIP trunks -> batches). Always run migrate_preview first and pass confirm=true.",
+        "Executes a full-platform migration from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna in dependency order (sub-account -> KBs -> agents/graph_agents -> dispositions -> /trunk/* SIP trunks -> batches). Always run migrate_preview first and pass confirm=true. Not idempotent: running it again creates duplicate resources, so keep the returned manifest to undo a run.",
       inputSchema: {
         ...baseMigrationInput,
         sub_account_name: z
@@ -115,7 +125,7 @@ export function registerMigrationTools(server: McpServer) {
         );
         return jsonResult(result);
       } catch (err) {
-        return toErrorResult(err);
+        return migrationError(err);
       }
     }
   );
