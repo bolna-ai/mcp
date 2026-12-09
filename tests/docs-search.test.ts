@@ -273,3 +273,70 @@ test("search_docs tool: returns passages, honours area, and reports a hint on no
   const scoped = JSON.parse((await tools.search_docs!({ query: "hang up", limit: 5, area: "knowledge-base" })).content[0]!.text);
   assert.ok(scoped.results.every((r: { url: string }) => r.url.includes("/knowledge-base/")));
 });
+
+test("get_doc: paths cannot climb out of /docs, however they are spelled", async () => {
+  const tools = await loadTools();
+  const requested: string[] = [];
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: unknown, init?: unknown) => {
+    requested.push(String(input));
+    return inner(input as never, init as never);
+  }) as typeof fetch;
+  for (const url of [
+    "/docs/../../api/secret",
+    "../../etc/passwd",
+    "docs/%2e%2e/%2e%2e/admin",
+    "https://www.bolna.ai/docs/../admin",
+  ]) {
+    const res = await tools.get_doc!({ url, offset: 0, max_chars: 12000 });
+    assert.equal(res.isError, true, url);
+  }
+  assert.equal(requested.filter((u) => !u.includes("/docs/")).length, 0, requested.join(", "));
+  // A normal path still works.
+  const ok = await tools.get_doc!({ url: "small/page", offset: 0, max_chars: 12000 });
+  assert.equal(ok.isError, undefined);
+});
+
+test("get_doc: a response that redirected to another host is refused", async () => {
+  const tools = await loadTools();
+  globalThis.fetch = (async () => {
+    const res = new Response("# gotcha", { status: 200 });
+    Object.defineProperty(res, "url", { value: "https://evil.example/docs/x.md" });
+    return res;
+  }) as typeof fetch;
+  const res = await tools.get_doc!({ url: "redirected/page", offset: 0, max_chars: 12000 });
+  assert.equal(res.isError, true);
+  assert.match(res.content[0]!.text, /redirected to another host/);
+});
+
+test("redactQuery masks credentials, emails and phone numbers before they are logged", async () => {
+  const { redactQuery } = await import("../src/tools/docs");
+  const out = redactQuery("bn-abcdef1234567890 401 for me@example.com call +91 98765 43210\nfake [docs] line");
+  assert.doesNotMatch(out, /bn-abcdef|me@example|98765|\n/);
+  assert.match(out, /\[key\]/);
+  assert.match(out, /\[email\]/);
+  assert.match(out, /\[number\]/);
+  assert.equal(redactQuery("how do I stop interruptions"), "how do I stop interruptions");
+});
+
+test("a failed refresh keeps serving the last good index and waits before retrying", async () => {
+  const tools = await loadTools();
+  await tools.search_docs!({ query: "hangup", limit: 3 }); // warm the cache
+  let upstreamCalls = 0;
+  globalThis.fetch = (async () => {
+    upstreamCalls++;
+    throw new Error("upstream down");
+  }) as typeof fetch;
+  const realNow = Date.now;
+  try {
+    Date.now = () => realNow() + 11 * 60 * 1000; // past the TTL
+    const first = await tools.search_docs!({ query: "hangup", limit: 3 });
+    assert.equal(first.isError, undefined);
+    const callsAfterFirst = upstreamCalls;
+    assert.ok(callsAfterFirst > 0);
+    await tools.search_docs!({ query: "hangup", limit: 3 });
+    assert.equal(upstreamCalls, callsAfterFirst, "no second retry inside the backoff window");
+  } finally {
+    Date.now = realNow;
+  }
+});

@@ -44,6 +44,7 @@ const LLMS_FULL_TXT_URL = `https://${DOCS_HOST}${DOCS_PATH_PREFIX}/llms-full.txt
 // The index rarely changes; cache it in memory for the life of the
 // serverless instance instead of refetching 2.4MB on every search.
 const INDEX_TTL_MS = 10 * 60 * 1000;
+const STALE_RETRY_MS = 60 * 1000;
 
 // Mintlify only inlines part of the site in llms.txt; whole tabs are
 // collapsed into `- [Voice Agents (156 pages)](.../_llms/voice-agents.txt)`
@@ -52,12 +53,40 @@ const INDEX_TTL_MS = 10 * 60 * 1000;
 const SUB_INDEX_RE = /\/_llms\/[^/]+\.txt$/;
 const MAX_SUB_INDEXES = 20;
 
+// Upstream limits. Without them a hung or oversized response would hold a
+// serverless invocation (and its memory) open until the platform kills it.
+const FETCH_TIMEOUT_MS = 15_000;
+const MAX_RESPONSE_CHARS = 8 * 1024 * 1024;
+
+/**
+ * fetch() restricted to the docs host: times out, and refuses to hand back a
+ * response that a redirect moved to another host.
+ */
+async function fetchDocs(url: string): Promise<Response> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (res.url) {
+    const finalHost = new URL(res.url).hostname;
+    if (finalHost !== DOCS_HOST && finalHost !== "bolna.ai") {
+      throw new Error(`Bolna docs request was redirected to another host (${finalHost}).`);
+    }
+  }
+  return res;
+}
+
+async function readText(res: Response): Promise<string> {
+  const length = Number(res.headers?.get("content-length") ?? 0);
+  if (length > MAX_RESPONSE_CHARS * 4) throw new Error("Bolna docs response is too large.");
+  const text = await res.text();
+  if (text.length > MAX_RESPONSE_CHARS) throw new Error("Bolna docs response is too large.");
+  return text;
+}
+
 async function fetchText(url: string): Promise<string> {
-  const res = await fetch(url);
+  const res = await fetchDocs(url);
   if (!res.ok) {
     throw new Error(`Failed to fetch Bolna docs (HTTP ${res.status}): ${url}`);
   }
-  return res.text();
+  return readText(res);
 }
 
 async function fetchEntries(): Promise<DocEntry[]> {
@@ -123,8 +152,11 @@ export async function getDocsData(): Promise<DocsData> {
   if (cachedData && Date.now() - cachedData.fetchedAt < INDEX_TTL_MS) return cachedData.data;
   inflight ??= refreshDocsData()
     .catch((err) => {
-      if (cachedData) return cachedData.data;
-      throw err;
+      if (!cachedData) throw err;
+      // Keep serving the last good copy, and wait a minute before trying the
+      // upstream again instead of retrying (and waiting) on every search.
+      cachedData.fetchedAt = Date.now() - INDEX_TTL_MS + STALE_RETRY_MS;
+      return cachedData.data;
     })
     .finally(() => {
       inflight = null;
@@ -173,15 +205,28 @@ export function resolveDocUrl(input: string): { url: string; fragment?: string }
   if (!path.startsWith(DOCS_PATH_PREFIX)) path = `${DOCS_PATH_PREFIX}${path}`;
   path = `${toPageUrl(path.replace(/\/+$/, ""))}.md`;
 
-  return { url: `https://${DOCS_HOST}${path}`, fragment };
+  // Dot segments (`/docs/../../x`, or `%2e%2e`) are resolved by fetch(), which
+  // would walk out of /docs to any other path on the host. Resolve them here
+  // and require the result to still sit under /docs/.
+  let resolved: URL;
+  try {
+    resolved = new URL(`https://${DOCS_HOST}${path}`);
+  } catch {
+    throw new Error("That isn't a valid Bolna documentation path.");
+  }
+  if (resolved.hostname !== DOCS_HOST || !resolved.pathname.startsWith(`${DOCS_PATH_PREFIX}/`)) {
+    throw new Error(`Only pages under ${DOCS_HOST}${DOCS_PATH_PREFIX}/ can be fetched with this tool.`);
+  }
+
+  return { url: resolved.href, fragment };
 }
 
 async function fetchPage(url: string): Promise<{ ok: true; text: string } | { ok: false; status: number }> {
   const hit = pageCache.get(url);
   if (hit && Date.now() - hit.fetchedAt < INDEX_TTL_MS) return { ok: true, text: hit.text };
-  const res = await fetch(url);
+  const res = await fetchDocs(url);
   if (!res.ok) return { ok: false, status: res.status };
-  const text = await res.text();
+  const text = await readText(res);
   pageCache.set(url, { text, fetchedAt: Date.now() });
   if (pageCache.size > PAGE_CACHE_MAX) {
     const oldest = pageCache.keys().next().value;
@@ -203,10 +248,23 @@ const MAX_PAGE_CHARS = 40000;
  * DOCS_LOG_QUERIES=0 to leave the text out. Skipped over stdio, where stdout is
  * the protocol channel.
  */
+/**
+ * People paste things into search boxes. Before a query is logged, mask what
+ * looks like a credential, an email address or a phone number.
+ */
+export function redactQuery(query: string): string {
+  return query
+    .replace(/\b(?:bn|sa|sk|pk|rk|xox[abp]|ghp|gho|eyJ)[-_A-Za-z0-9.]{8,}/g, "[key]")
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[key]")
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email]")
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, "[number]")
+    .replace(/[\r\n\t]+/g, " ");
+}
+
 function logSearch(fields: Record<string, unknown>): void {
   if (process.env.BOLNA_MCP_TRANSPORT === "stdio") return;
   const { query, ...rest } = fields;
-  const text = typeof query === "string" && process.env.DOCS_LOG_QUERIES !== "0" ? query.slice(0, 120) : undefined;
+  const text = typeof query === "string" && process.env.DOCS_LOG_QUERIES !== "0" ? redactQuery(query).slice(0, 120) : undefined;
   console.log("[docs] search", { ...rest, query: text });
 }
 

@@ -437,7 +437,8 @@ function editDistance(a: string, b: string, max: number): number {
  * most common word within one edit (two for long words).
  */
 function correctTypos(terms: TermWeights, index: SectionIndex): Record<string, string> {
-  const corrected: Record<string, string> = {};
+  // No prototype: a query word like "__proto__" must be a plain key.
+  const corrected: Record<string, string> = Object.create(null);
   let vocabulary: string[] | null = null;
   for (const [term] of [...terms]) {
     if (term.length < 5 || term.includes("_") || term.includes("-") || index.docFrequency.has(term)) continue;
