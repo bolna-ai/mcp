@@ -1,7 +1,7 @@
 # Bolna MCP Server
 
 Remote MCP server (Streamable HTTP) wrapping the [Bolna](https://bolna.ai) voice
-AI REST API (`https://api.bolna.ai`): 125 tools covering nearly every documented
+AI REST API (`https://api.bolna.ai`): 126 tools covering nearly every documented
 Bolna endpoint, TypeScript, deployed on Vercel via `mcp-handler`.
 
 **Live at [mcp.bolna.ai](https://mcp.bolna.ai)** — that page has the same
@@ -18,7 +18,7 @@ docs are documented in the comment block at the top of
 
 | Endpoint | Tools | For |
 |---|---|---|
-| `/api/mcp` | all 125 | Anyone connecting the server themselves |
+| `/api/mcp` | all 126 | Anyone connecting the server themselves |
 | `/api/connector/mcp` | 9 | The Claude connector directory listing |
 
 **The directory surface is a fixed subset.** A directory listing is reviewed
@@ -79,7 +79,7 @@ as `api_key`.
 
 ## Available tools
 
-125 tools across 18 categories. "Write" tools flagged **Destructive** modify,
+126 tools across 18 categories. "Write" tools flagged **Destructive** modify,
 remove, or spend money and typically prompt for confirmation in MCP clients
 that respect tool annotations.
 
@@ -309,8 +309,9 @@ LiveKit agent code are read from local folders, so use the `@bolna/migrate` CLI
 
 | Tool | Type | Description |
 |---|---|---|
-| `migrate_preview` | Read | Read-only dry run: extracts source resources and returns the Bolna migration plan, gap report, and cutover artifacts without creating anything. |
-| `migrate_apply` | Write | Creates migrated resources in Bolna in dependency order and returns a rollbackable manifest. Requires `confirm: true`. Not idempotent: running it twice creates duplicates, so keep the manifest to undo a run (`bolna migrate --rollback <manifest>`). |
+| `migrate_preview` | Read | Read-only dry run: extracts source resources and returns the Bolna migration plan, gap report, and cutover artifacts without creating anything. Compact by default (a few KB even for 50+ agents); `detail: "full"` adds every request payload. |
+| `migrate_apply` | Write | Creates migrated resources in Bolna in dependency order and returns a manifest. Requires `confirm: true`. Pass the manifest back as `manifest` to resume a run that stopped halfway, or to continue in batches with `agent_ids`, without duplicates. Without it, running twice creates duplicates. |
+| `migrate_rollback` | Write, Destructive | Deletes what a run created, from the manifest `migrate_apply` returned. `dry_run: true` lists it first; `confirm: true` deletes. Safe to repeat. |
 
 ### Account & documentation
 
@@ -483,7 +484,7 @@ interpolation in headers yet, so the key goes in directly:
 
 Instead of the `mcp-remote` bridge above, you can install this as a proper
 [Desktop Extension](https://github.com/modelcontextprotocol/mcpb) (`.mcpb`) —
-a local, stdio-based build of the same 125 tools, packaged with a manifest so
+a local, stdio-based build of the same 126 tools, packaged with a manifest so
 Claude Desktop can install it with one click and prompt you for your API key
 itself (no config file editing).
 

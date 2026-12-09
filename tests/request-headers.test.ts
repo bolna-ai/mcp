@@ -62,8 +62,8 @@ async function call(route: Route, basePath: string, name: string, args: Record<s
   return { res, requests: [...received] };
 }
 
-test("full surface still lists 125 tools and 5 prompts", async () => {
-  assert.equal((await rpc(full, "/api", "tools/list")).result.tools.length, 125);
+test("full surface still lists 126 tools and 5 prompts", async () => {
+  assert.equal((await rpc(full, "/api", "tools/list")).result.tools.length, 126);
   assert.equal((await rpc(full, "/api", "prompts/list")).result.prompts.length, 5);
 });
 
