@@ -340,3 +340,26 @@ test("a failed refresh keeps serving the last good index and waits before retryi
     Date.now = realNow;
   }
 });
+
+test("search logging leaves the query text out unless DOCS_LOG_QUERIES=1", async () => {
+  const tools = await loadTools();
+  const lines: string[] = [];
+  const realLog = console.log;
+  console.log = (...args: unknown[]) => void lines.push(args.map((a) => JSON.stringify(a)).join(" "));
+  const saved = process.env.DOCS_LOG_QUERIES;
+  try {
+    delete process.env.DOCS_LOG_QUERIES;
+    await tools.search_docs!({ query: "secret question about hangup", limit: 3 });
+    assert.ok(lines.some((l) => l.includes("[docs] search")));
+    assert.ok(!lines.join("\n").includes("secret question"), "query text must not be logged by default");
+
+    lines.length = 0;
+    process.env.DOCS_LOG_QUERIES = "1";
+    await tools.search_docs!({ query: "secret question about hangup", limit: 3 });
+    assert.ok(lines.join("\n").includes("secret question"));
+  } finally {
+    console.log = realLog;
+    if (saved === undefined) delete process.env.DOCS_LOG_QUERIES;
+    else process.env.DOCS_LOG_QUERIES = saved;
+  }
+});

@@ -243,12 +243,6 @@ const MAX_PAGE_CHARS = 40000;
 // ---------------------------------------------------------------------------
 
 /**
- * One line per search, so zero-result and low-score queries can be reviewed
- * and turned into fixes. Queries are cut to 120 characters; set
- * DOCS_LOG_QUERIES=0 to leave the text out. Skipped over stdio, where stdout is
- * the protocol channel.
- */
-/**
  * People paste things into search boxes. Before a query is logged, mask what
  * looks like a credential, an email address or a phone number.
  */
@@ -261,10 +255,16 @@ export function redactQuery(query: string): string {
     .replace(/[\r\n\t]+/g, " ");
 }
 
+/**
+ * One line per search with counts, scores and timings, so zero-result and
+ * low-score searches can be spotted. The query text is left out unless
+ * DOCS_LOG_QUERIES=1; then it is masked (see redactQuery) and cut to 120
+ * characters. Skipped over stdio, where stdout is the protocol channel.
+ */
 function logSearch(fields: Record<string, unknown>): void {
   if (process.env.BOLNA_MCP_TRANSPORT === "stdio") return;
   const { query, ...rest } = fields;
-  const text = typeof query === "string" && process.env.DOCS_LOG_QUERIES !== "0" ? redactQuery(query).slice(0, 120) : undefined;
+  const text = typeof query === "string" && process.env.DOCS_LOG_QUERIES === "1" ? redactQuery(query).slice(0, 120) : undefined;
   console.log("[docs] search", { ...rest, query: text });
 }
 
