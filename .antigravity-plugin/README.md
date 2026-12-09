@@ -22,7 +22,7 @@ Don't have an account? Sign up at [platform.bolna.ai](https://platform.bolna.ai)
 ## What's included
 
 One remote MCP server, `https://mcp.bolna.ai/api/mcp` (Streamable HTTP, OAuth),
-with 125 tools covering the Bolna API: agents, calls and executions, batches,
+with 126 tools covering the Bolna API: agents, calls and executions, batches,
 dispositions, knowledge bases, phone numbers, SIP trunks, sub-accounts,
 workflows, graph agents, platform migrations, and docs search.
 

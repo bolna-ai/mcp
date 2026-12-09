@@ -30,12 +30,27 @@ const RESOURCE_KINDS = [
 
 const baseMigrationInput = {
   source: z
-    .enum(["elevenlabs", "vapi", "retell", "livekit"])
-    .describe("Source voice platform to migrate via API (elevenlabs, vapi, retell, or livekit for SIP/numbers). For LiveKit/Pipecat local codebases, use the @bolna/migrate CLI or migrate-to-bolna skill."),
+    .enum(["elevenlabs", "vapi", "retell", "livekit", "pipecat"])
+    .describe("Source voice platform: elevenlabs, vapi and retell are read via API; livekit reads SIP trunks and numbers via API and agent code from `files`; pipecat reads agent code from `files`."),
   source_api_key: z
     .string()
     .min(1)
-    .describe("Source platform API key (ElevenLabs xi-api-key, Vapi Bearer key, Retell API key, or LiveKit API key). Used only for this call and never stored."),
+    .optional()
+    .describe("Source platform API key (ElevenLabs xi-api-key, Vapi Bearer key, Retell API key, or LiveKit API key). Not needed for pipecat. Used only for this call and never stored."),
+  files: z
+    .array(z.object({ path: z.string().min(1), content: z.string() }))
+    .optional()
+    .describe(
+      "Source code for livekit or pipecat: the bot files (.py, .ts, .js, .yaml) with paths relative to the project root, e.g. bots/support/bot.py. Several bots in separate sub-folders become one Bolna agent each. Read them from the user's repo and pass them here. .env files are ignored on purpose, so no secrets travel.",
+    ),
+  copy_provider_key: z
+    .boolean()
+    .optional()
+    .describe("ElevenLabs only: add the ElevenLabs key used for this call to the user's Bolna account as a provider key, so cloned or private voices keep working. Off by default."),
+  buy_numbers: z
+    .boolean()
+    .optional()
+    .describe("Buy a Bolna number (about $5/month each, US or India) for each platform-hosted number the source cannot export, and attach it to the migrated agent. Off by default. Spends money: run migrate_preview first and confirm with the user."),
   livekit_url: z.string().optional().describe("LiveKit server/cloud URL (required when source=livekit)."),
   livekit_api_secret: z.string().optional().describe("LiveKit API secret (required when source=livekit)."),
   agent_ids: z.array(z.string()).optional().describe("Optional list of specific agent/assistant IDs to migrate."),
@@ -85,6 +100,9 @@ export function registerMigrationTools(server: McpServer) {
             source_api_key: args.source_api_key,
             livekit_url: args.livekit_url,
             livekit_api_secret: args.livekit_api_secret,
+            files: args.files,
+            copy_provider_key: args.copy_provider_key,
+            buy_numbers: args.buy_numbers,
             agent_ids: args.agent_ids,
             only: args.only,
             include_beta_features: args.include_beta_features,
@@ -132,6 +150,9 @@ export function registerMigrationTools(server: McpServer) {
             source_api_key: args.source_api_key,
             livekit_url: args.livekit_url,
             livekit_api_secret: args.livekit_api_secret,
+            files: args.files,
+            copy_provider_key: args.copy_provider_key,
+            buy_numbers: args.buy_numbers,
             agent_ids: args.agent_ids,
             only: args.only,
             include_beta_features: args.include_beta_features,
