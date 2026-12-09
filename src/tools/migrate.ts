@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { handleMigrateApply, handleMigratePreview } from "@bolna/migrate/mcp";
+import {
+  handleMigrateApply,
+  handleMigratePreview,
+  handleMigrateRollback,
+  migrationManifestSchema,
+} from "@bolna/migrate/mcp";
 import { getApiKey } from "../lib/auth";
 import { BolnaApiError, MissingApiKeyError, toErrorResult } from "../lib/errors";
 import { apiKeyOverrideSchema } from "./schemas";
@@ -43,6 +48,14 @@ const baseMigrationInput = {
   api_key: apiKeyOverrideSchema(),
 };
 
+const detailSchema = z
+  .enum(["summary", "full"])
+  .optional()
+  .default("summary")
+  .describe(
+    "summary (default): counts, one line per resource and gaps grouped by reason, small enough to read for a large account. full: every request payload and gap plus the markdown report (can be hundreds of KB).",
+  );
+
 // Migration errors come from the source platform or from input checks, not only from Bolna,
 // so the generic "Failed to reach the Bolna API" prefix would mislead.
 function migrationError(err: unknown) {
@@ -59,8 +72,8 @@ export function registerMigrationTools(server: McpServer) {
     {
       title: "Preview platform migration to Bolna",
       description:
-        "Dry-run migration from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna. Reads source resources, validates against your Bolna account, and returns the exact migration plan, gap report (migrated / partial / manual / unsupported), and cutover checklist without creating anything.",
-      inputSchema: baseMigrationInput,
+        "Dry-run migration from ElevenLabs, Vapi, Retell, or LiveKit SIP into Bolna. Reads source resources, validates against your Bolna account, and returns the migration plan, gap report (migrated / partial / manual / unsupported), and cutover checklist without creating anything. The default view is a compact summary; pass detail=full for every request payload.",
+      inputSchema: { ...baseMigrationInput, detail: detailSchema },
       annotations: { title: "Preview migration", readOnlyHint: true, openWorldHint: true },
     },
     async (args, extra) => {
@@ -75,6 +88,7 @@ export function registerMigrationTools(server: McpServer) {
             agent_ids: args.agent_ids,
             only: args.only,
             include_beta_features: args.include_beta_features,
+            detail: args.detail,
           },
           { bolnaApiKey }
         );
@@ -100,6 +114,9 @@ export function registerMigrationTools(server: McpServer) {
         confirm: z
           .boolean()
           .describe("Must be true to create resources in Bolna after reviewing migrate_preview."),
+        manifest: migrationManifestSchema
+          .optional()
+          .describe("Manifest from an earlier migrate_apply. Resources it lists are skipped, so a stopped run resumes (or batches continue) without duplicates."),
       },
       annotations: { title: "Apply migration", readOnlyHint: false, openWorldHint: true },
     },
@@ -120,7 +137,40 @@ export function registerMigrationTools(server: McpServer) {
             include_beta_features: args.include_beta_features,
             sub_account_name: args.sub_account_name,
             confirm: args.confirm,
+            manifest: args.manifest,
+            detail: "summary" as const,
           },
+          { bolnaApiKey }
+        );
+        return jsonResult(result);
+      } catch (err) {
+        return migrationError(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "migrate_rollback",
+    {
+      title: "Roll back a platform migration",
+      description:
+        "Undo a migration: deletes the Bolna resources recorded in the manifest that migrate_apply returned (agents, knowledge bases, dispositions, SIP trunks, batches, and the sub-account if one was created). Run with dry_run=true first to see the list, then confirm=true to delete. Safe to repeat: resources that are already gone count as done. Phone numbers, inbound mappings and WhatsApp links are not removed.",
+      inputSchema: {
+        manifest: migrationManifestSchema.describe("The manifest returned by migrate_apply."),
+        dry_run: z.boolean().optional().default(false).describe("List what would be deleted without deleting anything."),
+        confirm: z.boolean().optional().describe("Must be true to delete (unless dry_run is true)."),
+        api_key: apiKeyOverrideSchema(),
+      },
+      annotations: { title: "Roll back migration", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    async (args, extra) => {
+      const bolnaApiKey = getApiKey(extra as any, args.api_key);
+      if (!bolnaApiKey) {
+        return toErrorResult(new Error("Bolna API key is required for migrate_rollback."));
+      }
+      try {
+        const result = await handleMigrateRollback(
+          { manifest: args.manifest, dry_run: args.dry_run, confirm: args.confirm },
           { bolnaApiKey }
         );
         return jsonResult(result);
