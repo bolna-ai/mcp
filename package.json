@@ -14,7 +14,7 @@
     "test": "tsx --test --test-force-exit tests/*.test.ts"
   },
   "dependencies": {
-    "@bolna/migrate": "^0.3.1",
+    "@bolna/migrate": "^0.3.2",
     "@modelcontextprotocol/sdk": "^1.26.0",
     "mcp-handler": "^1.1.0",
     "next": "^15.0.0",
