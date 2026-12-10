@@ -90,8 +90,8 @@ that respect tool annotations.
 | `list_agents` | Read | List agents in the account (id, name, status, created_at). Paginated. |
 | `get_agent` | Read | Full config of one agent by ID. |
 | `list_agent_versions` | Read | Saved versions of an agent, with the live one marked; their ids are what a workflow A/B test's arms take. |
-| `create_agent` | Write | Create a new agent. Returns its ID. |
-| `update_agent` | Write, Destructive | Patch an existing agent's name, prompts, welcome message, webhook, or voice settings. |
+| `create_agent` | Write | Create a new agent (v3 Agent API; graph agents on v2), with the prompt as `composition_by_language` or plain `agent_prompts`. Returns its ID. |
+| `update_agent` | Write, Destructive | Patch an existing agent's name, prompt (`composition_by_language` or plain `agent_prompts`), welcome message, webhook, or voice settings. |
 | `delete_agent` | Write, Destructive | Permanently delete an agent. Irreversible. |
 | `stop_agent_queued_calls` | Write, Destructive | Cancel every queued call for an agent. |
 | `start_outbound_call` | Write, Destructive | Place a real outbound call from an agent. Spends account balance. |

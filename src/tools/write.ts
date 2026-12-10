@@ -4,9 +4,15 @@ import { bolnaFetch } from "../lib/bolna-client";
 import { toErrorResult } from "../lib/errors";
 import { getApiKey } from "../lib/auth";
 import { agentIdSchema, apiKeyOverrideSchema, e164Phone } from "./schemas";
+import { compositionFromPlainPrompts, compositionSchema, isGraphAgent } from "./agent-prompt";
 
 const jsonResult = (data: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(data) }],
+});
+
+const inputError = (text: string) => ({
+  content: [{ type: "text" as const, text }],
+  isError: true as const,
 });
 
 // Faithful to POST /v2/agent's request body (see tools/index.ts comment
@@ -82,24 +88,42 @@ export function registerWriteTools(server: McpServer) {
     {
       title: "Create agent",
       description:
-        "Creates a new voice AI agent in the connected Bolna account with the given name, prompts, and model configuration. Returns the new agent's ID. See the Bolna Agent API (https://docs.bolna.ai/api-reference/agent/v2/create) for the full configuration schema.",
+        "Creates a new voice AI agent in the connected Bolna account with the given name, prompt, and model configuration. Returns the new agent's ID. Give the prompt as composition_by_language, or as plain agent_prompts (task_1.system_prompt, plus multilingual_config.languages.<code>.system_prompt per language), which is saved as one text node per language. The agent is created with the v3 Agent API (api_version v3), as the dashboard does; a graph agent (llm_agent.agent_type graph_agent) is created with /v2/agent and plain agent_prompts. See https://docs.bolna.ai/api-reference/agent/v2/create for the agent_config schema.",
       inputSchema: {
         agent_config: agentConfigSchema,
-        agent_prompts: agentPromptsSchema,
+        composition_by_language: compositionSchema.optional(),
+        agent_prompts: agentPromptsSchema.optional(),
         api_key: apiKeyOverrideSchema(),
       },
       annotations: { title: "Create agent", readOnlyHint: false, destructiveHint: false },
     },
-    async ({ agent_config, agent_prompts, api_key }, extra) => {
+    async ({ agent_config, composition_by_language, agent_prompts, api_key }, extra) => {
       const apiKey = getApiKey(extra as any, api_key);
+      if (Boolean(composition_by_language) === Boolean(agent_prompts)) {
+        return inputError("Give the prompt as exactly one of composition_by_language or agent_prompts.");
+      }
+      const graph = isGraphAgent(agent_config);
+      if (graph && composition_by_language) {
+        return inputError("Graph agents take agent_prompts, not composition_by_language: they aren't on the v3 Agent API yet.");
+      }
       try {
         // Stamped "mcp" (not caller-configurable) so Bolna can attribute
         // agents created through this MCP server, distinct from
         // dashboard/API/agent-builder creations. Top-level key, per API contract
         // — NOT nested inside agent_config.
-        const result = await bolnaFetch("/v2/agent", apiKey, {
+        if (graph) {
+          const result = await bolnaFetch("/v2/agent", apiKey, {
+            method: "POST",
+            body: { agent_config, agent_prompts, creation_source: "mcp" },
+          });
+          return jsonResult(result);
+        }
+        const body = composition_by_language
+          ? { agent_config, composition_by_language }
+          : compositionFromPlainPrompts(agent_config, agent_prompts!);
+        const result = await bolnaFetch("/v3/agent", apiKey, {
           method: "POST",
-          body: { agent_config, agent_prompts, creation_source: "mcp" },
+          body: { ...body, creation_source: "mcp" },
         });
         return jsonResult(result);
       } catch (err) {
@@ -113,35 +137,35 @@ export function registerWriteTools(server: McpServer) {
     {
       title: "Update agent",
       description:
-        "Partially updates an existing Bolna agent's properties such as name, welcome message, prompts, webhook URL, or voice settings. Only the provided fields are changed. This modifies the live agent configuration.",
+        "Partially updates an existing Bolna agent's properties such as name, welcome message, prompt, webhook URL, or voice settings. Only the provided fields are changed. This modifies the live agent configuration. To change the prompt, prefer composition_by_language: take it from get_agent, edit it, and send it back whole (it replaces the prompt in every language, keeping variable and tool nodes). Plain agent_prompts still work, but on an agent with a rich prompt they replace that language's prompt with one text node, dropping its variable and tool nodes. Graph agents take agent_prompts only.",
       inputSchema: {
         agent_id: agentIdSchema,
         agent_config: patchAgentConfigSchema.optional(),
+        composition_by_language: compositionSchema.optional(),
         agent_prompts: patchAgentPromptsSchema.optional(),
         api_key: apiKeyOverrideSchema(),
       },
       annotations: { title: "Update agent", readOnlyHint: false, destructiveHint: true },
     },
-    async ({ agent_id, agent_config, agent_prompts, api_key }, extra) => {
+    async ({ agent_id, agent_config, composition_by_language, agent_prompts, api_key }, extra) => {
       const apiKey = getApiKey(extra as any, api_key);
-      if (!agent_config && !agent_prompts) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: "Provide at least one of agent_config or agent_prompts to update.",
-            },
-          ],
-          isError: true as const,
-        };
+      if (!agent_config && !agent_prompts && !composition_by_language) {
+        return inputError("Provide at least one of agent_config, composition_by_language or agent_prompts to update.");
+      }
+      if (composition_by_language && agent_prompts) {
+        return inputError("Send the prompt as composition_by_language or agent_prompts, not both.");
       }
       try {
+        // A composition goes through the v3 Agent API, which takes it for v2 and v3 agents alike without
+        // changing their api_version; everything else keeps the v2 PATCH.
         const result = await bolnaFetch(
-          `/v2/agent/${encodeURIComponent(agent_id)}`,
+          composition_by_language
+            ? `/v3/agent/${encodeURIComponent(agent_id)}`
+            : `/v2/agent/${encodeURIComponent(agent_id)}`,
           apiKey,
           {
             method: "PATCH",
-            body: { agent_config, agent_prompts },
+            body: composition_by_language ? { agent_config, composition_by_language } : { agent_config, agent_prompts },
           }
         );
         return jsonResult(result);

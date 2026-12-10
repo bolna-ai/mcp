@@ -135,7 +135,7 @@ export function registerReadTools(server: McpServer) {
     {
       title: "Get agent details",
       description:
-        "Retrieves the full configuration of a single Bolna voice AI agent by ID, including prompts, model settings, voice settings, and tasks. Use list_agents first if the agent ID is unknown.",
+        "Retrieves the full configuration of a single Bolna voice AI agent by ID, including prompts, model settings, voice settings, and tasks. composition_by_language is the live prompt as nodes per language, the form update_agent takes back; it is null when the agent has none, and calls then use the plain agent_prompts. api_version (v2 or v3) is the API the agent was created with. Use list_agents first if the agent ID is unknown.",
       inputSchema: {
         agent_id: agentIdSchema,
         api_key: apiKeyOverrideSchema(),
