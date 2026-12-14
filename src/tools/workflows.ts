@@ -67,7 +67,12 @@ export function registerWorkflowsTools(server: McpServer) {
     async ({ name, api_key }, extra) => {
       const apiKey = getApiKey(extra as any, api_key);
       try {
-        const result = await bolnaFetch("/workflows", apiKey, { method: "POST", body: { name } });
+        // Stamped "mcp" (not caller-configurable) so Bolna can attribute workflows
+        // created through this MCP server. Top-level key, same contract as agents.
+        const result = await bolnaFetch("/workflows", apiKey, {
+          method: "POST",
+          body: { name, creation_source: "mcp" },
+        });
         return jsonResult(result);
       } catch (err) {
         return toErrorResult(err);

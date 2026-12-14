@@ -6,7 +6,7 @@ import { version } from "../package.json";
 
 const API_KEY = "bn-test-connection-key";
 
-type Received = { url: string; headers: http.IncomingHttpHeaders };
+type Received = { url: string; method: string; headers: http.IncomingHttpHeaders; body: string };
 const received: Received[] = [];
 let bolnaApi: http.Server;
 type Route = { POST: (req: Request) => Promise<Response> };
@@ -17,9 +17,18 @@ let rpcId = 0;
 before(async () => {
   // Stand-in for api.bolna.ai that records each request's headers.
   bolnaApi = http.createServer((req, res) => {
-    received.push({ url: req.url ?? "", headers: req.headers });
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(req.url?.includes("batches") ? [] : { id: "ok" }));
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      received.push({
+        url: req.url ?? "",
+        method: req.method ?? "",
+        headers: req.headers,
+        body: Buffer.concat(chunks).toString("utf8"),
+      });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(req.url?.includes("batches") ? [] : { id: "ok" }));
+    });
   });
   await new Promise<void>((resolve) => bolnaApi.listen(0, "127.0.0.1", resolve));
   process.env.BOLNA_BASE_URL = `http://127.0.0.1:${(bolnaApi.address() as AddressInfo).port}`;
@@ -110,4 +119,46 @@ test("headers carry only names, never argument values", async () => {
     const mcpHeaders = JSON.stringify([headers["user-agent"], headers["x-bolna-mcp-tool"], headers["x-bolna-mcp-surface"]]);
     assert.ok(!mcpHeaders.includes("999900"), mcpHeaders);
   }
+});
+
+test("create_workflow stamps creation_source mcp in the request body", async () => {
+  const { res, requests } = await call(full, "/api", "create_workflow", { name: "wf-1" });
+  assert.notEqual(res.result.isError, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]!.method, "POST");
+  assert.deepEqual(JSON.parse(requests[0]!.body), { name: "wf-1", creation_source: "mcp" });
+});
+
+test("create_workflow_campaign stamps creation_source mcp in the request body", async () => {
+  const { res, requests } = await call(full, "/api", "create_workflow_campaign", {
+    workflow_id: "11111111-1111-4111-8111-111111111111",
+    name: "camp-1",
+  });
+  assert.notEqual(res.result.isError, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]!.method, "POST");
+  assert.equal(JSON.parse(requests[0]!.body).creation_source, "mcp");
+  assert.equal(JSON.parse(requests[0]!.body).name, "camp-1");
+});
+
+test("the model cannot override creation_source", async () => {
+  const { requests } = await call(full, "/api", "create_workflow", { name: "wf-2", creation_source: "other" });
+  assert.equal(requests.length, 1);
+  assert.equal(JSON.parse(requests[0]!.body).creation_source, "mcp");
+});
+
+test("duplicate_workflow stamps creation_source mcp in the request body", async () => {
+  const { res, requests } = await call(full, "/api", "duplicate_workflow", {
+    workflow_id: "11111111-1111-4111-8111-111111111111",
+    name: "copy-1",
+  });
+  assert.notEqual(res.result.isError, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]!.method, "POST");
+  assert.ok(requests[0]!.url.includes("/workflows:import"), requests[0]!.url);
+  assert.deepEqual(JSON.parse(requests[0]!.body), {
+    source_workflow_id: "11111111-1111-4111-8111-111111111111",
+    name: "copy-1",
+    creation_source: "mcp",
+  });
 });
