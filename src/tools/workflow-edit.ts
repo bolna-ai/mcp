@@ -185,6 +185,9 @@ export function registerWorkflowEditTools(server: McpServer) {
             ...(name ? { name } : {}),
             ...(version ? { version } : {}),
             ...(include_webhook ? { include_settings: ["webhook"] } : {}),
+            // Stamped "mcp" (not caller-configurable) so Bolna can attribute copies made
+            // through this MCP server. Not inherited from the source workflow.
+            creation_source: "mcp",
           },
         });
         return jsonResult(result);

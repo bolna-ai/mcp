@@ -146,3 +146,19 @@ test("the model cannot override creation_source", async () => {
   assert.equal(requests.length, 1);
   assert.equal(JSON.parse(requests[0]!.body).creation_source, "mcp");
 });
+
+test("duplicate_workflow stamps creation_source mcp in the request body", async () => {
+  const { res, requests } = await call(full, "/api", "duplicate_workflow", {
+    workflow_id: "11111111-1111-4111-8111-111111111111",
+    name: "copy-1",
+  });
+  assert.notEqual(res.result.isError, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]!.method, "POST");
+  assert.ok(requests[0]!.url.includes("/workflows:import"), requests[0]!.url);
+  assert.deepEqual(JSON.parse(requests[0]!.body), {
+    source_workflow_id: "11111111-1111-4111-8111-111111111111",
+    name: "copy-1",
+    creation_source: "mcp",
+  });
+});
