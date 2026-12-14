@@ -183,7 +183,8 @@ export function registerTrunksTools(server: McpServer) {
       try {
         const result = await bolnaFetch("/trunk/trunks", apiKey, {
           method: "POST",
-          body: { ...fields, codecs: joinCodecs(codecs) },
+          // creation_source is stamped "mcp" (not caller-configurable) so Bolna can tell which trunks came through the MCP.
+          body: { ...fields, codecs: joinCodecs(codecs), creation_source: "mcp" },
         });
         return jsonResult(result);
       } catch (err) {

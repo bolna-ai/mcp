@@ -162,3 +162,128 @@ test("duplicate_workflow stamps creation_source mcp in the request body", async 
     creation_source: "mcp",
   });
 });
+
+// ── creation_source on every other resource the MCP creates ───────────────────
+// Body-borne for the JSON creates, a form field for the knowledge base, and a query parameter for workflow runs and
+// entry uploads (their body keys are custom fields). The model can never set it: the tool schemas drop unknown keys and
+// the stamp goes last.
+
+const UUID_A = "11111111-1111-4111-8111-111111111111";
+const UUID_B = "22222222-2222-4222-8222-222222222222";
+
+const bodyCreates: Array<{ tool: string; args: Record<string, unknown>; path: string }> = [
+  {
+    tool: "start_outbound_call",
+    args: { agent_id: "agent-1", recipient_phone_number: "+919999000111" },
+    path: "/call",
+  },
+  { tool: "buy_phone_number", args: { country: "US", phone_number: "+15550001111" }, path: "/phone-numbers/buy" },
+  {
+    tool: "create_disposition",
+    args: { agent_id: "agent-1", name: "d", question: "q", is_subjective: true },
+    path: "/dispositions/",
+  },
+  {
+    tool: "create_extraction_category",
+    args: { agent_id: "agent-1", name: "Sales", model: "gpt-4.1-mini" },
+    path: "/agent/agent-1/extraction-categories",
+  },
+  { tool: "create_trunk", args: { name: "t" }, path: "/trunk/trunks" },
+  { tool: "create_sub_account", args: { name: "s", min_concurrency: 1 }, path: "/sub-accounts/create" },
+];
+
+for (const { tool, args, path } of bodyCreates) {
+  test(`${tool} stamps creation_source mcp in the request body`, async () => {
+    const { res, requests } = await call(full, "/api", tool, args);
+    assert.notEqual(res.result.isError, true, JSON.stringify(res));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]!.method, "POST");
+    assert.ok(requests[0]!.url.startsWith(path), requests[0]!.url);
+    assert.equal(JSON.parse(requests[0]!.body).creation_source, "mcp");
+  });
+
+  test(`${tool} cannot be told to claim another source`, async () => {
+    const { requests } = await call(full, "/api", tool, { ...args, creation_source: "dashboard" });
+    assert.equal(requests.length, 1);
+    assert.equal(JSON.parse(requests[0]!.body).creation_source, "mcp");
+  });
+}
+
+test("bulk_create_dispositions stamps every item", async () => {
+  const { res, requests } = await call(full, "/api", "bulk_create_dispositions", {
+    agent_id: "agent-1",
+    dispositions: [
+      { name: "a", question: "q", is_subjective: true },
+      { name: "b", question: "q", is_subjective: true },
+    ],
+  });
+  assert.notEqual(res.result.isError, true, JSON.stringify(res));
+  assert.equal(requests.length, 1);
+  const body = JSON.parse(requests[0]!.body);
+  assert.equal(body.dispositions.length, 2);
+  assert.deepEqual(
+    body.dispositions.map((d: { creation_source: string }) => d.creation_source),
+    ["mcp", "mcp"]
+  );
+  assert.equal(body.creation_source, undefined);
+});
+
+test("create_knowledgebase stamps creation_source mcp as a form field", async () => {
+  const { res, requests } = await call(full, "/api", "create_knowledgebase", { url: "https://example.com/docs" });
+  assert.notEqual(res.result.isError, true, JSON.stringify(res));
+  assert.equal(requests.length, 1);
+  assert.match(requests[0]!.headers["content-type"] ?? "", /^multipart\/form-data/);
+  assert.match(requests[0]!.body, /name="creation_source"\r\n\r\nmcp\r\n/);
+});
+
+test("run_workflow stamps creation_source mcp in the query, not the body", async () => {
+  const { res, requests } = await call(full, "/api", "run_workflow", {
+    workflow_id: UUID_A,
+    contact: { reference_id: "r1", mobile_number: "+919999000111" },
+  });
+  assert.notEqual(res.result.isError, true, JSON.stringify(res));
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]!.method, "POST");
+  assert.equal(new URL(requests[0]!.url, "http://x").pathname, `/workflows/${UUID_A}/run`);
+  assert.equal(new URL(requests[0]!.url, "http://x").searchParams.get("creation_source"), "mcp");
+  // the body is the contact and nothing more: a body key would be read as a custom field
+  assert.deepEqual(JSON.parse(requests[0]!.body), { reference_id: "r1", mobile_number: "+919999000111" });
+});
+
+test("upload_workflow_campaign_entries stamps creation_source mcp in the query, not the entries", async () => {
+  const entries = [{ reference_id: "r1", mobile_number: "+919999000111" }, { reference_id: "r2" }];
+  const { res, requests } = await call(full, "/api", "upload_workflow_campaign_entries", {
+    campaign_id: UUID_B,
+    entries,
+  });
+  assert.notEqual(res.result.isError, true, JSON.stringify(res));
+  assert.equal(requests.length, 1);
+  assert.equal(new URL(requests[0]!.url, "http://x").pathname, `/workflow-campaigns/${UUID_B}/entries`);
+  assert.equal(new URL(requests[0]!.url, "http://x").searchParams.get("creation_source"), "mcp");
+  assert.deepEqual(JSON.parse(requests[0]!.body), entries);
+});
+
+test("a run or upload cannot be told to claim another source", async () => {
+  const run = await call(full, "/api", "run_workflow", {
+    workflow_id: UUID_A,
+    contact: { reference_id: "r1", creation_source: "dashboard" },
+  });
+  assert.equal(new URL(run.requests[0]!.url, "http://x").searchParams.getAll("creation_source").join(), "mcp");
+});
+
+test("read-only tools never send creation_source", async () => {
+  for (const [tool, args] of [
+    ["get_agent", { agent_id: "agent-1" }],
+    ["list_knowledgebases", {}],
+    ["list_trunks", {}],
+    ["list_sub_accounts", {}],
+    ["list_phone_numbers", {}],
+  ] as const) {
+    const { requests } = await call(full, "/api", tool, args);
+    assert.ok(requests.length >= 1, tool);
+    for (const r of requests) {
+      assert.ok(!r.url.includes("creation_source"), `${tool}: ${r.url}`);
+      assert.ok(!r.body.includes("creation_source"), `${tool}: ${r.body}`);
+    }
+  }
+});

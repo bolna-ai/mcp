@@ -66,7 +66,8 @@ export function registerPhoneNumbersTools(server: McpServer) {
       try {
         const result = await bolnaFetch("/phone-numbers/buy", apiKey, {
           method: "POST",
-          body: { country, phone_number, provider },
+          // creation_source is stamped "mcp" (not caller-configurable) so Bolna can tell which numbers were bought through the MCP.
+          body: { country, phone_number, provider, creation_source: "mcp" },
         });
         return jsonResult(result);
       } catch (err) {

@@ -165,7 +165,9 @@ export function registerWorkflowCampaignsTools(server: McpServer) {
         const result = await bolnaFetch(
           `/workflow-campaigns/${encodeURIComponent(campaign_id)}/entries`,
           apiKey,
-          { method: "POST", body: entries }
+          // A query parameter, not a body field: an extra key in an entry is a custom field. Stamped "mcp" (not
+          // caller-configurable) so Bolna can tell which uploads came through the MCP.
+          { method: "POST", body: entries, query: { creation_source: "mcp" } }
         );
         return jsonResult(result);
       } catch (err) {

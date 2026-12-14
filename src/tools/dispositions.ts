@@ -175,7 +175,8 @@ export function registerDispositionsTools(server: McpServer) {
       try {
         const result = await bolnaFetch("/dispositions/", apiKey, {
           method: "POST",
-          body: { agent_id, ...fields },
+          // creation_source is stamped "mcp" (not caller-configurable) so Bolna can tell which dispositions came through the MCP.
+          body: { agent_id, ...fields, creation_source: "mcp" },
         });
         return jsonResult(result);
       } catch (err) {
@@ -209,7 +210,7 @@ export function registerDispositionsTools(server: McpServer) {
       try {
         const result = await bolnaFetch("/dispositions/bulk", apiKey, {
           method: "POST",
-          body: { agent_id, dispositions },
+          body: { agent_id, dispositions: dispositions.map((d) => ({ ...d, creation_source: "mcp" })) },
         });
         return jsonResult(result);
       } catch (err) {
