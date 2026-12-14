@@ -55,7 +55,9 @@ export function registerWorkflowCampaignsTools(server: McpServer) {
       try {
         const result = await bolnaFetch("/workflow-campaigns", apiKey, {
           method: "POST",
-          body: { workflow_id, name, version, binding, scheduled_at },
+          // creation_source is stamped "mcp" (not caller-configurable) so Bolna can
+          // attribute campaigns created through this MCP server.
+          body: { workflow_id, name, version, binding, scheduled_at, creation_source: "mcp" },
         });
         return jsonResult(result);
       } catch (err) {
