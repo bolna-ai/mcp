@@ -114,7 +114,8 @@ export function registerExtractionCategoriesTools(server: McpServer) {
         const result = await bolnaFetch(
           `/agent/${encodeURIComponent(agent_id)}/extraction-categories`,
           apiKey,
-          { method: "POST", body }
+          // creation_source is stamped "mcp" (not caller-configurable) so Bolna can tell which categories came through the MCP.
+          { method: "POST", body: { ...body, creation_source: "mcp" } }
         );
         return jsonResult(result);
       } catch (err) {

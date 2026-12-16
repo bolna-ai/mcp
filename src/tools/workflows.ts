@@ -362,6 +362,9 @@ export function registerWorkflowsTools(server: McpServer) {
         const result = await bolnaFetch(`/workflows/${encodeURIComponent(workflow_id)}/run`, apiKey, {
           method: "POST",
           body: contact,
+          // A query parameter, not a body field: any other top-level body key here is a custom field. Stamped "mcp"
+          // (not caller-configurable) so Bolna can tell which runs came through the MCP.
+          query: { creation_source: "mcp" },
         });
         return jsonResult(result);
       } catch (err) {

@@ -45,7 +45,8 @@ export function registerSubAccountsTools(server: McpServer) {
       try {
         const result = await bolnaFetch("/sub-accounts/create", apiKey, {
           method: "POST",
-          body,
+          // creation_source is stamped "mcp" (not caller-configurable) so Bolna can tell which sub-accounts came through the MCP.
+          body: { ...body, creation_source: "mcp" },
         });
         return jsonResult(result);
       } catch (err) {

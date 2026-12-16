@@ -206,6 +206,8 @@ export function registerWriteTools(server: McpServer) {
             recipient_phone_number,
             from_phone_number,
             user_data,
+            // Stamped "mcp" (not caller-configurable) so Bolna can tell which calls came through the MCP.
+            creation_source: "mcp",
           },
         });
         return jsonResult(result);

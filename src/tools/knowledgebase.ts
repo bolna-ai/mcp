@@ -41,6 +41,8 @@ export function registerKnowledgebaseTools(server: McpServer) {
         form.append("similarity_top_k", String(similarity_top_k));
         form.append("overlapping", String(overlapping));
         if (language_support) form.append("language_support", language_support);
+        // Stamped "mcp" (not caller-configurable) so Bolna can tell which knowledge bases were made through the MCP.
+        form.append("creation_source", "mcp");
 
         const result = await bolnaFetch("/knowledgebase", apiKey, { method: "POST", form });
         return jsonResult(result);
