@@ -1,0 +1,100 @@
+{"q": "Where do I find my API key?", "expect": ["quickstarts/api", "api-reference/introduction", "api-reference/authentication"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I create or generate an API key?", "expect": ["quickstarts/api", "api-reference/introduction", "api-reference/authentication"], "type": "real", "mark": "\u2705"}
+{"q": "Is there a free API key?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "Where do I find my agent ID?", "expect": ["quickstarts/api", "api-reference/agent/v2/overview"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Why wasn't my webhook received?", "expect": ["troubleshooting/webhook-not-received", "post-call/webhook-delivery-health"], "type": "real", "mark": "\u2705"}
+{"q": "Where is the webhook secret (HMAC)?", "expect": [], "type": "real", "mark": "\ud83c\udd95"}
+{"q": "What is my from-number or caller ID value?", "expect": [], "type": "real", "mark": "\ud83c\udd95"}
+{"q": "Can Ask Bolna create an API key for me?", "expect": [], "type": "no-answer", "mark": "\u274c"}
+{"q": "How do I verify my phone number?", "expect": ["agent-setup/overview"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Where do I add or manage verified numbers?", "expect": ["agent-setup/overview"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Why do I get \"trial accounts can only call verified numbers\"?", "expect": ["agent-setup/overview"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Can I verify more than one number?", "expect": ["agent-setup/overview"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Can I call customers without verifying each one?", "expect": [], "type": "real", "mark": "\ud83c\udd95"}
+{"q": "How do I get out of the trial plan?", "expect": [], "type": "real", "mark": "\ud83c\udd95"}
+{"q": "How much free credit do new accounts get?", "expect": ["get-started/what-it-costs", "pricing/pilot-plan", "pricing/call-pricing"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Is Bolna free, or free for life?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "My event credit (for example $100) isn't showing. What do I do?", "expect": [], "type": "no-answer", "mark": "\u274c"}
+{"q": "How do I make a test or demo call?", "expect": ["production/test-before-calling-customers", "agent-setup/overview", "outbound/making-calls"], "type": "real", "mark": "\u2705"}
+{"q": "How do I test without a phone call, in the browser?", "expect": ["agent-setup/overview", "production/test-before-calling-customers", "graph-agent/testing"], "type": "real", "mark": "\u2705"}
+{"q": "How do I send a demo of my agent to a client?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "Why does my batch say numbers aren't verified?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "How much does a call cost per minute?", "expect": ["pricing/call-pricing", "get-started/what-it-costs"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "What does a 2-minute call cost?", "expect": ["pricing/call-pricing", "get-started/what-it-costs"], "type": "real", "mark": "\u2705"}
+{"q": "What is Bolna's platform fee?", "expect": ["pricing/call-pricing", "get-started/what-it-costs"], "type": "real", "mark": "\u2705"}
+{"q": "Do I pay extra if I bring my own LLM, STT or TTS key?", "expect": ["pricing/call-pricing"], "type": "real", "mark": "\u2705"}
+{"q": "Why did a very short call cost more than expected?", "expect": [], "type": "real", "mark": "\ud83c\udd95"}
+{"q": "Is billing per second or per minute?", "expect": ["pricing/call-pricing", "get-started/what-it-costs"], "type": "real", "mark": "\u2705"}
+{"q": "What is the minimum top-up, and how many minutes does it buy?", "expect": ["get-started/what-it-costs", "pricing/call-pricing"], "type": "real", "mark": "\u2705"}
+{"q": "Can I pay in INR or UPI?", "expect": ["get-started/what-it-costs", "pricing/call-pricing", "frequently-asked-questions"], "type": "real", "mark": "\u2705"}
+{"q": "How do I get invoices or add GST?", "expect": ["pricing/download-invoices"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Can I get my wallet balance refunded?", "expect": [], "type": "no-answer", "mark": "\u274c"}
+{"q": "Can I get alerted when credits run low?", "expect": [], "type": "no-answer", "mark": "\u274c"}
+{"q": "How do I see usage and spend per agent?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "How do I change my payment method?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "What does a phone number cost?", "expect": ["buying-phone-numbers"], "type": "real", "mark": "\u2705"}
+{"q": "How do I reduce cost per call?", "expect": ["production/control-cost-per-call"], "type": "real", "mark": "\u2705"}
+{"q": "What are the pilot and enterprise prices?", "expect": ["pricing/pilot-plan", "enterprise/plan"], "type": "real", "mark": "\u2705"}
+{"q": "How many calls can run at once?", "expect": ["enterprise/concurrency-management", "pricing/outbound-calling-concurrency"], "type": "real", "mark": "\u2705"}
+{"q": "How do I check my concurrency limit?", "expect": [], "type": "real", "mark": "\ud83c\udd95"}
+{"q": "How do I cap call length?", "expect": ["outbound/hangup-calls", "agent-setup/call-tab"], "type": "real", "mark": "\u2705"}
+{"q": "Why does my agent talk over the caller or stay silent?", "expect": ["troubleshooting/agent-interrupts-users"], "type": "real", "mark": "\u2705"}
+{"q": "How do I buy a number?", "expect": ["buying-phone-numbers"], "type": "real", "mark": "\u2705"}
+{"q": "How do I connect my own number (Twilio, Plivo, Exotel, Vobiz)?", "expect": ["telephony-integrations", "twilio/connect-provider", "plivo/connect-provider", "exotel/connect-provider", "vobiz/connect-provider", "sip-trunking/connect-carrier"], "type": "real", "mark": "\u2705"}
+{"q": "How do I set up a SIP trunk, for example with Twilio?", "expect": ["sip-trunking/byot-setup", "sip-trunking/twilio", "sip-trunking/tutorials/twilio-setup"], "type": "real", "mark": "\u2705"}
+{"q": "What is a SIP trunk?", "expect": ["sip-trunking/introduction", "sip-trunking/overview"], "type": "real", "mark": "\u2705"}
+{"q": "How do I set up inbound calls?", "expect": ["agent-setup/inbound-tab", "inbound/receiving-calls", "quickstarts/inbound"], "type": "real", "mark": "\u2705"}
+{"q": "Why do I get \"inbound not allowed\"?", "expect": ["sip-trunking/inbound-calls", "agent-setup/inbound-tab", "inbound/receiving-calls"], "type": "real", "mark": "\u2705"}
+{"q": "Can one number serve both an inbound and an outbound agent?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "Which countries can I call (Indonesia, Bangladesh)?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "Is GST needed to buy a number?", "expect": ["buying-phone-numbers", "compliance-application/introduction", "obtaining-regulated-phone-numbers"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I get 140 or 160-series numbers?", "expect": ["obtaining-regulated-phone-numbers"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How does Vobiz KYC work?", "expect": ["vobiz", "vobiz/connect-provider", "sip-trunking/vobiz"], "type": "real", "mark": "\u2705"}
+{"q": "How long does Truecaller verification take?", "expect": ["truecaller-verification"], "type": "real", "mark": "\u2705"}
+{"q": "Why do my calls show as spam?", "expect": [], "type": "real", "mark": "\ud83c\udd95"}
+{"q": "Can I show my existing mobile number as caller ID?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "How long does number purchase approval take?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "Can my agent answer WhatsApp calls?", "expect": ["whatsapp", "workflows/aisensy-whatsapp"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I fix \"unsupported trunk\" or disable 100rel?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "Which languages are supported?", "expect": ["customizations/supported-languages"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Is Marathi, Telugu, Tamil or Malayalam supported?", "expect": ["customizations/supported-languages", "customizations/languages/overview", "customizations/languages/marathi", "customizations/languages/telugu", "customizations/languages/tamil", "customizations/languages/malayalam"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I change the default language?", "expect": ["customizations/start-call-in-language", "agent-setup/agent-tab", "customizations/language-switching-behavior"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I add another language to my agent?", "expect": ["customizations/multilingual-languages-support", "agent-setup/agent-tab"], "type": "real", "mark": "\u2705"}
+{"q": "Can the agent switch language mid-call?", "expect": ["customizations/language-switching-behavior"], "type": "real", "mark": "\u2705"}
+{"q": "What voices are available, and where do I see them?", "expect": ["agent-setup/audio-tab", "concepts/choosing-text-to-speech"], "type": "real", "mark": "\u2705"}
+{"q": "How do I change the agent's voice?", "expect": ["agent-setup/audio-tab"], "type": "real", "mark": "\u2705"}
+{"q": "Can I use or clone my own voice?", "expect": ["clone-voices"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I hear a voice sample before choosing?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "How do I get an Indian English accent?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "What are Flux English and Flux Multilingual?", "expect": ["deepgram-flux"], "type": "real", "mark": "\u2705"}
+{"q": "Is there a standalone TTS or STT API, or a voiceover without a call?", "expect": [], "type": "no-answer", "mark": "\u274c"}
+{"q": "How do I create an agent?", "expect": ["agent-setup/studio", "agent-setup/overview", "cli/commands/agents-create", "quickstarts/api"], "type": "real", "mark": "\u2705"}
+{"q": "Can you build an agent for my clinic, hotel or collections use case?", "expect": ["get-started/choose-how-to-build", "agent-templates", "agent-templates/front-desk-agent", "agent-templates/dentist-appointment-agent"], "type": "real", "mark": "\u2705"}
+{"q": "Are there prebuilt templates?", "expect": ["agent-templates"], "type": "real", "mark": "\u2705"}
+{"q": "How do I write a low-latency prompt?", "expect": ["prompting/introduction", "concepts/latency"], "type": "real", "mark": "\u2705"}
+{"q": "How do I use variables in the prompt?", "expect": ["prompting/using-context", "tool-calling/custom-function-variables", "agent-setup/agent-tab"], "type": "real", "mark": "\u2705"}
+{"q": "How do I make the agent end the call after goodbye?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "How do I add a pause in the welcome message?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "Can the agent detect voicemail?", "expect": ["agent-setup/call-tab"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Can the agent transfer to a human?", "expect": ["tool-calling/transfer-calls"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "Can the agent remember a caller across calls?", "expect": [], "type": "no-answer", "mark": "\u274c"}
+{"q": "Can I import agents from another platform?", "expect": ["agent-setup/copy-import-agent", "get-started/coming-from-another-platform", "migrate/overview"], "type": "real", "mark": "\u2705"}
+{"q": "How do I version or roll back an agent?", "expect": ["agent-setup/agent-versions"], "type": "real", "mark": "\u2705"}
+{"q": "Why is my agent \"restricted for disallowed content\"?", "expect": ["frequently-asked-questions"], "type": "real", "mark": "\u2705"}
+{"q": "How do I upload an Excel or CSV list to call?", "expect": ["outbound/batch-calling", "quickstarts/batch"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I retry unanswered calls?", "expect": ["outbound/auto-retry"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I schedule calls?", "expect": ["outbound/batch-calling", "api-reference/batches/schedule"], "type": "real", "mark": "\u2705"}
+{"q": "How do I run many calls at once (for example 230)?", "expect": ["outbound/batch-calling", "enterprise/concurrency-management"], "type": "real", "mark": "\u2705"}
+{"q": "How do I see campaign results?", "expect": ["workflows/campaigns", "agent-setup/reports", "outbound/batch-calling"], "type": "real", "mark": "\u2705"}
+{"q": "What do workflow nodes (such as retry) do?", "expect": ["workflows/nodes"], "type": "real", "mark": "\u2705"}
+{"q": "How do workflows differ from graph agents?", "expect": ["graph-agent/graph-agents-vs-workflows"], "type": "real", "mark": "\u2705"}
+{"q": "How do I connect Bolna to Claude or MCP?", "expect": ["mcp-quickstart", "mcp-server"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I put the agent on my website?", "expect": ["developer-resources/sdks/web-widget"], "type": "real", "mark": "\u2705\ud83c\udd95"}
+{"q": "How do I set up webhooks or push data to my CRM?", "expect": ["post-call/polling-call-status-webhooks", "post-call/execution-payload", "workflows/execution-webhook", "agent-setup/analytics-tab"], "type": "real", "mark": "\u2705"}
+{"q": "Where is the call data and extraction output after a call?", "expect": ["post-call/execution-payload", "prompting/extraction-output"], "type": "real", "mark": "\u2705"}
+{"q": "How does the Cal.com booking tool work, and does it cost extra?", "expect": ["tool-calling/book-calendar-slots"], "type": "real", "mark": "\u2705"}
+{"q": "How do I trigger a call from a WhatsApp, GHL or Zoho lead?", "expect": [], "type": "unsure", "mark": "\u2753"}
+{"q": "How do I call Bolna from Node.js or Lambda?", "expect": ["quickstarts/api", "api-reference/introduction"], "type": "real", "mark": "\u2705"}
+{"q": "Why does my agent hang up after the welcome message, or why do calls drop early?", "expect": ["troubleshooting/calls-fail-or-drop-early"], "type": "real", "mark": "\u2705"}
+{"q": "Why is the first response slow (about 5 seconds)?", "expect": ["concepts/latency", "concepts/call-latencies"], "type": "real", "mark": "\u2705"}
+{"q": "How do I delete my account or change my email or password?", "expect": [], "type": "no-answer", "mark": "\u274c"}

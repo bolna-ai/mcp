@@ -1,0 +1,20 @@
+{"q": "call a list of phone numbers from a CSV", "expect": ["outbound/batch-calling", "quickstarts/batch"], "type": "paraphrase"}
+{"q": "can the agent speak Tamil", "expect": ["customizations/languages/tamil", "customizations/supported-languages", "customizations/languages/overview"], "type": "natural"}
+{"q": "how do I receive incoming calls on a number", "expect": ["inbound/receiving-calls", "quickstarts/inbound"], "type": "natural"}
+{"q": "test my agent before calling real customers", "expect": ["production/test-before-calling-customers"], "type": "natural"}
+{"q": "reduce the cost per call", "expect": ["production/control-cost-per-call"], "type": "natural"}
+{"q": "use my own LLM hosted on groq", "expect": ["custom-llm-inference/groq", "custom-llm-inference"], "type": "natural"}
+{"q": "graph agents versus workflows which to use", "expect": ["graph-agent/graph-agents-vs-workflows"], "type": "natural"}
+{"q": "download invoices", "expect": ["pricing/download-invoices"], "type": "natural"}
+{"q": "roll back to an earlier version of my agent", "expect": ["agent-setup/agent-versions"], "type": "paraphrase"}
+{"q": "A/B test two prompts", "expect": ["agents/ab-testing", "workflows/ab-testing"], "type": "natural"}
+{"q": "what is the pilot plan", "expect": ["pricing/pilot-plan"], "type": "natural"}
+{"q": "on-premise deployment", "expect": ["enterprise/on-premise-deployments", "enterprise/on-premise-instructions"], "type": "natural"}
+{"q": "keep my data in India", "expect": ["enterprise/data-residency", "enterprise/indian-server-configuration"], "type": "paraphrase"}
+{"q": "embed a voice widget on my website", "expect": ["developer-resources/sdks/web-widget"], "type": "paraphrase"}
+{"q": "truecaller verified caller name", "expect": ["truecaller-verification"], "type": "natural"}
+{"q": "regulated 140 series numbers", "expect": ["obtaining-regulated-phone-numbers", "manage-phone-numbers"], "type": "natural"}
+{"q": "runbook for debugging failed calls", "expect": ["troubleshooting/debugging-runbook"], "type": "paraphrase"}
+{"q": "which text to speech provider should I choose", "expect": ["concepts/choosing-text-to-speech"], "type": "natural"}
+{"q": "let the agent know the current date and time", "expect": ["tool-calling/fetch-date-and-time"], "type": "paraphrase"}
+{"q": "definitions of terms used in the docs", "expect": ["concepts/glossary"], "type": "paraphrase"}

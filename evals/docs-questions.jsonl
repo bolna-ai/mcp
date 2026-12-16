@@ -1,0 +1,42 @@
+{"q": "how do I stop the agent from interrupting callers", "expect": ["troubleshooting/agent-interrupts-users"], "type": "natural"}
+{"q": "agent keeps cutting off the user while they speak", "expect": ["troubleshooting/agent-interrupts-users"], "type": "paraphrase"}
+{"q": "how to hang up a call from the agent", "expect": ["outbound/hangup-calls"], "type": "natural"}
+{"q": "end the call automatically when conversation is over", "expect": ["outbound/hangup-calls", "agent-setup/call-tab"], "type": "paraphrase"}
+{"q": "transfer the call to a human agent", "expect": ["tool-calling/transfer-calls"], "type": "natural"}
+{"q": "why did my call transfer fail", "expect": ["troubleshooting/call-transfer-failed"], "type": "natural"}
+{"q": "agent is slow to respond, high latency", "expect": ["concepts/latency", "concepts/call-latencies", "troubleshooting/debugging-runbook"], "type": "paraphrase"}
+{"q": "how do I add a pdf to the knowledge base", "expect": ["knowledge-base/add-sources", "knowledge-base"], "type": "natural"}
+{"q": "knowlege base upload", "expect": ["knowledge-base/add-sources", "knowledge-base", "knowledge-base/manage-and-connect"], "type": "typo"}
+{"q": "webhook not being received", "expect": ["troubleshooting/webhook-not-received", "post-call/webhook-delivery-health"], "type": "natural"}
+{"q": "send a whatsapp message after the call", "expect": ["workflows/aisensy-whatsapp", "whatsapp"], "type": "natural"}
+{"q": "bring my own sip trunk", "expect": ["sip-trunking/byot-setup", "sip-trunking/introduction", "sip-trunking/overview"], "type": "paraphrase"}
+{"q": "how do I run a batch calling campaign", "expect": ["outbound/batch-calling", "quickstarts/batch"], "type": "natural"}
+{"q": "retry unanswered calls automatically", "expect": ["outbound/auto-retry"], "type": "paraphrase"}
+{"q": "detect keypad digits pressed by the caller", "expect": ["inbound/dtmf"], "type": "paraphrase"}
+{"q": "set up an IVR menu for incoming calls", "expect": ["inbound/ivr"], "type": "natural"}
+{"q": "how much does a call cost per minute", "expect": ["pricing/call-pricing", "get-started/what-it-costs"], "type": "natural"}
+{"q": "connect my twilio account", "expect": ["twilio/connect-provider", "twilio"], "type": "natural"}
+{"q": "exotel outbound calling setup", "expect": ["exotel/outbound-calls", "exotel/setup-app-for-outbound-calls", "exotel/connect-provider"], "type": "natural"}
+{"q": "clone my own voice", "expect": ["clone-voices"], "type": "natural"}
+{"q": "build a hindi voice agent", "expect": ["customizations/hindi-voice-agent"], "type": "natural"}
+{"q": "switch language in the middle of a call", "expect": ["customizations/language-switching-behavior", "customizations/auto-switch-multilingual-messages"], "type": "paraphrase"}
+{"q": "extract structured data from calls after they end", "expect": ["migrating-to-extractions/extraction", "migrating-to-extractions/overview", "post-call/execution-payload"], "type": "paraphrase"}
+{"q": "what fields are in the execution payload", "expect": ["post-call/execution-payload"], "type": "natural"}
+{"q": "why did the call end termination reason", "expect": ["post-call/termination-reasons", "post-call/list-phone-call-hangup-status"], "type": "natural"}
+{"q": "custom function call json schema", "expect": ["tool-calling/custom-function-schema", "tool-calling/custom-function-calls"], "type": "natural"}
+{"q": "book calendar slots with cal.com", "expect": ["tool-calling/book-calendar-slots", "tool-calling/fetch-calendar-slots"], "type": "natural"}
+{"q": "fallback model when the llm fails", "expect": ["customizations/fallback-models"], "type": "natural"}
+{"q": "block calls from certain numbers", "expect": ["customizations/block-incoming-callers"], "type": "paraphrase"}
+{"q": "router node in a graph agent", "expect": ["graph-agent/router-nodes"], "type": "natural"}
+{"q": "n8n send email after call", "expect": ["tutorials/n8n/send-email-after-bolna-call"], "type": "natural"}
+{"q": "agent mishears words ASR keywords", "expect": ["troubleshooting/agent-mishears-words", "customizations/asr-keywords-and-context"], "type": "natural"}
+{"q": "calls drop early or fail", "expect": ["troubleshooting/calls-fail-or-drop-early"], "type": "natural"}
+{"q": "choppy audio one way audio", "expect": ["troubleshooting/choppy-or-one-way-audio"], "type": "natural"}
+{"q": "migrate from vapi", "expect": ["migrate/vapi", "migrate/overview"], "type": "natural"}
+{"q": "concurrency limit for outbound calls", "expect": ["pricing/outbound-calling-concurrency", "enterprise/concurrency-management"], "type": "natural"}
+{"q": "create sub accounts for customers", "expect": ["enterprise/sub-accounts"], "type": "natural"}
+{"q": "fix pronunciation of names", "expect": ["customizations/pronunciation"], "type": "natural"}
+{"q": "what does incremental_delay do", "expect": ["post-call/execution-payload", "agent-setup/engine-tab", "api-reference/agent/create"], "type": "identifier"}
+{"q": "agent kab call transfer karega", "expect": ["tool-calling/transfer-calls", "troubleshooting/call-transfer-failed"], "type": "hinglish"}
+{"q": "voicemail detection settings", "expect": ["agent-setup/call-tab", "outbound/auto-retry"], "type": "paraphrase"}
+{"q": "how to use mcp server with claude", "expect": ["mcp-server", "mcp-quickstart", "build-with-ai/setup"], "type": "natural"}
