@@ -33,7 +33,9 @@
  *
  * - get_execution (§3.4), get_agent (§3.2), create_agent (§4.1),
  *   update_agent (§4.2), delete_agent (§4.3): paths confirmed exactly as
- *   specified.
+ *   specified. create_agent now posts to /v3/agent (graph agents stay on
+ *   /v2/agent), and update_agent sends a composition_by_language prompt to
+ *   PATCH /v3/agent/{id}; see agent-prompt.ts.
  *
  * - Error mapping (§5): confirmed live on 2026-07-13 that an invalid API key
  *   returns HTTP 403 (not 401 as the spec assumed), with body shape
