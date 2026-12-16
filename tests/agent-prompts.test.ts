@@ -9,6 +9,8 @@ let bolnaApi: http.Server;
 type Route = { POST: (req: Request) => Promise<Response> };
 let full: Route;
 let rpcId = 0;
+// What the stand-in answers a GET with: the agent get_agent reads.
+let agentOnGet: Record<string, unknown> = { composition_by_language: null };
 
 before(async () => {
   // Stand-in for api.bolna.ai that records each request's method, path and JSON body.
@@ -18,7 +20,7 @@ before(async () => {
     req.on("end", () => {
       received.push({ method: req.method ?? "", url: req.url ?? "", body: raw ? JSON.parse(raw) : undefined });
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ agent_id: "new-agent", status: "created" }));
+      res.end(JSON.stringify(req.method === "GET" ? agentOnGet : { agent_id: "new-agent", status: "created" }));
     });
   });
   await new Promise<void>((resolve) => bolnaApi.listen(0, "127.0.0.1", resolve));
@@ -119,6 +121,24 @@ test("create_agent sends a given composition as it is", async () => {
   assert.deepEqual(requests[0]!.body.composition_by_language, composition_by_language);
 });
 
+test("create_agent drops per-language system_prompts v3 refuses when given a composition", async () => {
+  const multilingual_config = {
+    enabled: false,
+    languages: { en: { system_prompt: "Old English.", agent_name: "Ava" }, hi: { system_prompt: "Old Hindi." } },
+  };
+  const composition_by_language = { en: [{ type: "text", text: "English." }] };
+  const { requests } = await call("create_agent", {
+    agent_config: { agent_name: "Support", tasks: [task({ multilingual_config })] },
+    composition_by_language,
+  });
+  assert.equal(requests[0]!.url, "/v3/agent");
+  assert.deepEqual(requests[0]!.body.composition_by_language, composition_by_language);
+  assert.deepEqual(requests[0]!.body.agent_config.tasks[0].tools_config.multilingual_config, {
+    enabled: false,
+    languages: { en: { agent_name: "Ava" }, hi: {} },
+  });
+});
+
 test("create_agent keeps graph agents on /v2/agent with their plain prompts", async () => {
   const graphTask = task({ llm_agent: { agent_type: "graph_agent", llm_config: {} } });
   const { requests } = await call("create_agent", {
@@ -160,13 +180,76 @@ test("update_agent sends a composition to PATCH /v3/agent/{id}", async () => {
   assert.deepEqual(requests[0]!.body, { agent_config: { agent_name: "Renamed" }, composition_by_language });
 });
 
-test("update_agent keeps plain prompts and config-only changes on PATCH /v2/agent/{id}", async () => {
-  const { requests } = await call("update_agent", {
+test("create_agent refuses other tasks' prompts and an empty prompt without calling the API", async () => {
+  for (const agent_prompts of [
+    { task_1: { system_prompt: "Talk." }, task_2: { system_prompt: "Extract the order id." } },
+    { task_2: { system_prompt: "Extract the order id." } },
+    { task_1: { system_prompt: "   " } },
+  ]) {
+    const { result, requests } = await call("create_agent", {
+      agent_config: { agent_name: "Support", tasks: [task()] },
+      agent_prompts,
+    });
+    assert.equal(result.isError, true, JSON.stringify(agent_prompts));
+    assert.equal(requests.length, 0);
+  }
+});
+
+test("update_agent sends plain prompts to PATCH /v2/agent/{id} when the agent's prompt is plain text", async () => {
+  for (const composition_by_language of [null, { en: [{ type: "text", text: "Old." }] }]) {
+    agentOnGet = { composition_by_language };
+    const { result, requests } = await call("update_agent", {
+      agent_id: ID,
+      agent_prompts: { task_1: { system_prompt: "Plain." } },
+    });
+    assert.notEqual(result.isError, true);
+    assert.deepEqual(
+      requests.map((r) => `${r.method} ${r.url}`),
+      [`GET /v2/agent/${ID}`, `PATCH /v2/agent/${ID}`]
+    );
+    assert.deepEqual(requests[1]!.body, { agent_prompts: { task_1: { system_prompt: "Plain." } } });
+  }
+});
+
+test("update_agent refuses plain prompts on an agent with a rich prompt, without patching it", async () => {
+  agentOnGet = {
+    composition_by_language: {
+      en: [{ type: "text", text: "Hello " }, { type: "variable", scope: "agent_context", name: "customer_name" }],
+    },
+  };
+  const { result, requests } = await call("update_agent", {
     agent_id: ID,
     agent_prompts: { task_1: { system_prompt: "Plain." } },
   });
-  assert.equal(requests[0]!.url, `/v2/agent/${ID}`);
-  assert.deepEqual(requests[0]!.body, { agent_prompts: { task_1: { system_prompt: "Plain." } } });
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /composition_by_language/);
+  assert.deepEqual(requests.map((r) => `${r.method} ${r.url}`), [`GET /v2/agent/${ID}`]);
+});
+
+test("a composition read with get_agent goes back through update_agent unchanged", async () => {
+  // Every node type with the fields the API returns, including a variable path and a list value.
+  const composition_by_language = {
+    en: [
+      { type: "text", text: "You are Ava. Greet " },
+      { type: "variable", scope: "agent_context", name: "customer_name" },
+      { type: "text", text: ", owing " },
+      { type: "variable", scope: "execution", name: "prior.loans.0.amount" },
+      { type: "text", text: ". Today is " },
+      { type: "variable", scope: "system", name: "current_date" },
+      { type: "text", text: ". To transfer, use " },
+      { type: "function_tool", name: "transfer_call" },
+      { type: "text", text: ". Speak " },
+      { type: "language_value", name: "tone", values: { en: "politely", hi: "vinamrata se", ta: ["one", "two"] } },
+    ],
+  };
+  agentOnGet = { id: ID, api_version: "v3", agent_name: "Ava", composition_by_language };
+  const read = await call("get_agent", { agent_id: ID });
+  const fromGet = JSON.parse(read.result.content[0].text).composition_by_language;
+
+  const { result, requests } = await call("update_agent", { agent_id: ID, composition_by_language: fromGet });
+  assert.notEqual(result.isError, true, result.content?.[0]?.text);
+  assert.equal(requests[0]!.url, `/v3/agent/${ID}`);
+  assert.deepEqual(requests[0]!.body.composition_by_language, composition_by_language);
 });
 
 test("update_agent refuses a composition and plain prompts together", async () => {

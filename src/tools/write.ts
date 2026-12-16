@@ -4,7 +4,15 @@ import { bolnaFetch } from "../lib/bolna-client";
 import { toErrorResult } from "../lib/errors";
 import { getApiKey } from "../lib/auth";
 import { agentIdSchema, apiKeyOverrideSchema, e164Phone } from "./schemas";
-import { compositionFromPlainPrompts, compositionSchema, isGraphAgent } from "./agent-prompt";
+import {
+  type Composition,
+  compositionFromPlainPrompts,
+  compositionSchema,
+  hasRichNodes,
+  isGraphAgent,
+  plainPromptsError,
+  withoutLanguagePrompts,
+} from "./agent-prompt";
 
 const jsonResult = (data: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(data) }],
@@ -88,7 +96,7 @@ export function registerWriteTools(server: McpServer) {
     {
       title: "Create agent",
       description:
-        "Creates a new voice AI agent in the connected Bolna account with the given name, prompt, and model configuration. Returns the new agent's ID. Give the prompt as composition_by_language, or as plain agent_prompts (task_1.system_prompt, plus multilingual_config.languages.<code>.system_prompt per language), which is saved as one text node per language. The agent is created with the v3 Agent API (api_version v3), as the dashboard does; a graph agent (llm_agent.agent_type graph_agent) is created with /v2/agent and plain agent_prompts. See https://docs.bolna.ai/api-reference/agent/v2/create for the agent_config schema.",
+        "Creates a new voice AI agent in the connected Bolna account with the given name, prompt, and model configuration. Returns the new agent's ID. Give the prompt as composition_by_language, or as plain agent_prompts (task_1.system_prompt only; other tasks' prompts aren't used on calls, plus multilingual_config.languages.<code>.system_prompt per language), which is saved as one text node per language. The agent is created with the v3 Agent API (api_version v3), as the dashboard does; a graph agent (llm_agent.agent_type graph_agent) is created with /v2/agent and plain agent_prompts. See https://docs.bolna.ai/api-reference/agent/v2/create for the agent_config schema.",
       inputSchema: {
         agent_config: agentConfigSchema,
         composition_by_language: compositionSchema.optional(),
@@ -106,6 +114,8 @@ export function registerWriteTools(server: McpServer) {
       if (graph && composition_by_language) {
         return inputError("Graph agents take agent_prompts, not composition_by_language: they aren't on the v3 Agent API yet.");
       }
+      const promptsError = !graph && agent_prompts ? plainPromptsError(agent_prompts) : null;
+      if (promptsError) return inputError(promptsError);
       try {
         // Stamped "mcp" (not caller-configurable) so Bolna can attribute
         // agents created through this MCP server, distinct from
@@ -119,7 +129,7 @@ export function registerWriteTools(server: McpServer) {
           return jsonResult(result);
         }
         const body = composition_by_language
-          ? { agent_config, composition_by_language }
+          ? { agent_config: withoutLanguagePrompts(agent_config), composition_by_language }
           : compositionFromPlainPrompts(agent_config, agent_prompts!);
         const result = await bolnaFetch("/v3/agent", apiKey, {
           method: "POST",
@@ -137,7 +147,7 @@ export function registerWriteTools(server: McpServer) {
     {
       title: "Update agent",
       description:
-        "Partially updates an existing Bolna agent's properties such as name, welcome message, prompt, webhook URL, or voice settings. Only the provided fields are changed. This modifies the live agent configuration. To change the prompt, prefer composition_by_language: take it from get_agent, edit it, and send it back whole (it replaces the prompt in every language, keeping variable and tool nodes). Plain agent_prompts still work, but on an agent with a rich prompt they replace that language's prompt with one text node, dropping its variable and tool nodes. Graph agents take agent_prompts only.",
+        "Partially updates an existing Bolna agent's properties such as name, welcome message, prompt, webhook URL, or voice settings. Only the provided fields are changed. This modifies the live agent configuration. To change the prompt, prefer composition_by_language: take it from get_agent, edit it, and send it back whole (it replaces the prompt in every language, keeping variable and tool nodes). Plain agent_prompts work on an agent whose prompt is plain text; on an agent whose prompt has variable, function tool or language value nodes they are refused, since they would replace it with one text node. This holds for graph agents too: their prompt can be updated either way.",
       inputSchema: {
         agent_id: agentIdSchema,
         agent_config: patchAgentConfigSchema.optional(),
@@ -156,6 +166,21 @@ export function registerWriteTools(server: McpServer) {
         return inputError("Send the prompt as composition_by_language or agent_prompts, not both.");
       }
       try {
+        if (agent_prompts) {
+          // A plain prompt would replace a rich one with a single text node on the live agent, so a rich prompt
+          // is only changed through its composition.
+          const agent = await bolnaFetch<{ composition_by_language?: Composition | null }>(
+            `/v2/agent/${encodeURIComponent(agent_id)}`,
+            apiKey
+          );
+          if (hasRichNodes(agent.composition_by_language)) {
+            return inputError(
+              "This agent's prompt has variable, function tool or language value nodes, which plain agent_prompts " +
+                "would replace with one text node. Take composition_by_language from get_agent, edit it, and send it " +
+                "back as composition_by_language. To replace it with plain text on purpose, send one text node per language."
+            );
+          }
+        }
         // A composition goes through the v3 Agent API, which takes it for v2 and v3 agents alike without
         // changing their api_version; everything else keeps the v2 PATCH.
         const result = await bolnaFetch(

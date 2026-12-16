@@ -44,8 +44,31 @@ export const isGraphAgent = (agentConfig: AgentConfig) =>
   (agentConfig?.tasks ?? []).some((task: any) => task?.tools_config?.llm_agent?.agent_type === "graph_agent");
 
 /**
- * Plain `agent_prompts` as a v3 create body's prompt: each language's prompt as one text node, which calls render
- * to exactly that text. Returns the agent_config without the per-language `system_prompt`s v3 refuses.
+ * Why plain `agent_prompts` can't become a v3 prompt, or null when they can. A v3 agent has one prompt, task_1's:
+ * calls no longer run the old extraction/summarization tasks, so their prompts would be dropped without a word.
+ */
+export function plainPromptsError(agentPrompts: PlainPrompts): string | null {
+  const extra = Object.keys(agentPrompts).filter((key) => key !== "task_1");
+  if (extra.length > 0) {
+    return (
+      `agent_prompts takes only task_1 here; ${extra.join(", ")} isn't used on calls. ` +
+      "Put the whole prompt in task_1.system_prompt."
+    );
+  }
+  if (!agentPrompts.task_1?.system_prompt?.trim()) {
+    return "agent_prompts.task_1.system_prompt must not be empty.";
+  }
+  return null;
+}
+
+/** True when a composition has nodes a plain prompt can't express (variables, function tools, language values). */
+export const hasRichNodes = (composition: Composition | null | undefined) =>
+  Object.values(composition ?? {}).some((nodes) => nodes.some((node) => node.type !== "text"));
+
+/**
+ * Plain `agent_prompts` (checked by `plainPromptsError`) as a v3 create body's prompt: each language's prompt as
+ * one text node, which calls render to exactly that text. Returns the agent_config without the per-language
+ * `system_prompt`s v3 refuses.
  *
  * Languages follow the dashboard editor: a multilingual agent gets one entry per language in its
  * multilingual_config, each with its own `system_prompt` or else the agent prompt (what calls fall back to);
@@ -55,36 +78,39 @@ export function compositionFromPlainPrompts(
   agentConfig: AgentConfig,
   agentPrompts: PlainPrompts
 ): { agent_config: AgentConfig; composition_by_language: Composition } {
-  const agentPrompt = agentPrompts.task_1?.system_prompt ?? Object.values(agentPrompts)[0]?.system_prompt ?? "";
+  const agentPrompt = agentPrompts.task_1!.system_prompt!;
   const text = (value: string): Composition[string] => [{ type: "text", text: value }];
   const multilingual = firstTools(agentConfig).multilingual_config;
   const languages = multilingual?.enabled ? multilingual.languages : null;
 
   if (!languages || Object.keys(languages).length === 0) {
     const language = firstTools(agentConfig).transcriber?.language || "en";
-    return { agent_config: agentConfig, composition_by_language: { [language]: text(agentPrompt) } };
+    return { agent_config: withoutLanguagePrompts(agentConfig), composition_by_language: { [language]: text(agentPrompt) } };
   }
 
   const composition: Composition = {};
-  const strippedLanguages: Record<string, unknown> = {};
   for (const [code, entry] of Object.entries<any>(languages)) {
-    const { system_prompt, ...rest } = entry ?? {};
-    composition[code] = text(system_prompt || agentPrompt);
-    strippedLanguages[code] = rest;
+    composition[code] = text(entry?.system_prompt || agentPrompt);
   }
-  const [firstTask, ...otherTasks] = agentConfig.tasks;
-  const agent_config = {
-    ...agentConfig,
-    tasks: [
-      {
-        ...firstTask,
-        tools_config: {
-          ...firstTask.tools_config,
-          multilingual_config: { ...multilingual, languages: strippedLanguages },
-        },
-      },
-      ...otherTasks,
-    ],
-  };
-  return { agent_config, composition_by_language: composition };
+  return { agent_config: withoutLanguagePrompts(agentConfig), composition_by_language: composition };
+}
+
+/**
+ * The agent_config without any task's `multilingual_config.languages.<code>.system_prompt`, which the v3 Agent API
+ * refuses (whether or not multilingual is enabled): on v3 the prompt is only `composition_by_language`.
+ */
+export function withoutLanguagePrompts(agentConfig: AgentConfig): AgentConfig {
+  const tasks = (agentConfig.tasks ?? []).map((task: any) => {
+    const multilingual = task?.tools_config?.multilingual_config;
+    if (!multilingual?.languages || typeof multilingual.languages !== "object") return task;
+    const languages = Object.fromEntries(
+      Object.entries<any>(multilingual.languages).map(([code, entry]) => {
+        if (!entry || typeof entry !== "object") return [code, entry];
+        const { system_prompt, ...rest } = entry;
+        return [code, rest];
+      })
+    );
+    return { ...task, tools_config: { ...task.tools_config, multilingual_config: { ...multilingual, languages } } };
+  });
+  return { ...agentConfig, tasks };
 }
