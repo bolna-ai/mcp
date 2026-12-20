@@ -4,6 +4,7 @@ import { registerAllTools } from "../tools/index";
 import { SERVER_INSTRUCTIONS } from "../tools/prompts";
 import { verifyToken } from "./auth";
 import { trackMcpToolCalls, type McpSurface } from "./mcp-call-context";
+import { bodyPreview } from "./redact";
 
 export interface McpRouteOptions {
   /** URL prefix the transport is mounted under, e.g. "/api" -> /api/mcp. */
@@ -143,7 +144,7 @@ export function createBolnaMcpRoute({
         accept: req.headers.get("accept"),
         auth: describeAuth(req.headers.get("authorization")),
         ip: req.headers.get("x-forwarded-for"),
-        bodyPreview: bodyText.slice(0, 500),
+        bodyPreview: bodyPreview(bodyText),
       });
     }
 
