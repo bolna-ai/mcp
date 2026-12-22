@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerAllTools } from "../tools/index";
 import { SERVER_INSTRUCTIONS } from "../tools/prompts";
 import { verifyToken } from "./auth";
-import { trackMcpToolCalls, type McpSurface } from "./mcp-call-context";
+import { clientName, trackMcpToolCalls, type McpSurface } from "./mcp-call-context";
 import { bodyPreview } from "./redact";
 
 export interface McpRouteOptions {
@@ -161,6 +161,20 @@ export function createBolnaMcpRoute({
         ? ((rpcBody.params as Record<string, unknown> | undefined)?.name as string | undefined)
         : undefined;
 
+    // A stateless server never sees a tool call's client in the initialize handshake, so the client's own
+    // name and version are logged once here. Sanitised to app-name characters; nothing else is read.
+    if (valid && !Array.isArray(rpcBody) && rpcBody?.method === "initialize") {
+      const info = (rpcBody.params as Record<string, unknown> | undefined)?.clientInfo as
+        | Record<string, unknown>
+        | undefined;
+      const version = typeof info?.version === "string" ? info.version : "";
+      console.log("[mcp] initialize", {
+        surface: basePath,
+        client: clientName(typeof info?.name === "string" ? info.name.replace(/\s+/g, "-") : null) ?? null,
+        clientVersion: /^[A-Za-z0-9.+-]{1,20}$/.test(version) ? version : null,
+      });
+    }
+
     if (!toolName) {
       return authHandler(forwarded);
     }
@@ -190,6 +204,7 @@ export function createBolnaMcpRoute({
       httpStatus: response.status,
       error: toolError,
       durationMs,
+      client: clientName(req.headers.get("user-agent")) ?? null,
       auth: describeAuth(req.headers.get("authorization")),
     });
 
