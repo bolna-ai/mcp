@@ -48,11 +48,18 @@ after(() => {
   bolnaApi.close();
 });
 
-async function rpc(route: Route, basePath: string, method: string, params: Record<string, unknown> = {}) {
+async function rpc(
+  route: Route,
+  basePath: string,
+  method: string,
+  params: Record<string, unknown> = {},
+  extraHeaders: Record<string, string> = {}
+) {
   const res = await route.POST(
     new Request(`http://localhost${basePath}/mcp`, {
       method: "POST",
       headers: {
+        ...extraHeaders,
         authorization: `Bearer ${API_KEY}`,
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
@@ -65,9 +72,15 @@ async function rpc(route: Route, basePath: string, method: string, params: Recor
   return JSON.parse(data ? data.slice("data: ".length) : text);
 }
 
-async function call(route: Route, basePath: string, name: string, args: Record<string, unknown>) {
+async function call(
+  route: Route,
+  basePath: string,
+  name: string,
+  args: Record<string, unknown>,
+  extraHeaders: Record<string, string> = {}
+) {
   received.length = 0;
-  const res = await rpc(route, basePath, "tools/call", { name, arguments: args });
+  const res = await rpc(route, basePath, "tools/call", { name, arguments: args }, extraHeaders);
   return { res, requests: [...received] };
 }
 
@@ -86,6 +99,60 @@ test("API calls from a tool carry the MCP user agent, tool and surface", async (
   assert.equal(h["x-bolna-mcp-surface"], "full");
   assert.equal(h["authorization"], `Bearer ${API_KEY}`);
   assert.equal(h["content-type"], "application/json");
+});
+
+test("API calls name the client app taken from the caller's user agent", async () => {
+  const { requests } = await call(full, "/api", "get_agent", { agent_id: "agent-1" }, {
+    "user-agent": "Claude-Code/2.1.0 (darwin; arm64)",
+  });
+  assert.equal(requests[0]!.headers["x-bolna-mcp-client"], "claude-code");
+});
+
+test("a tool with no input also names the client", async () => {
+  const { requests } = await call(full, "/api", "list_agents", {}, { "user-agent": "cursor/0.50" });
+  assert.equal(requests[0]!.headers["x-bolna-mcp-client"], "cursor");
+});
+
+test("no client header without a usable user agent", async () => {
+  const none = await call(full, "/api", "get_agent", { agent_id: "agent-1" });
+  assert.equal(none.requests[0]!.headers["x-bolna-mcp-client"], undefined);
+  for (const bad of ["", "(weird)", "a".repeat(80), "bn-secretkey123 x", "<script>"]) {
+    const { requests } = await call(full, "/api", "get_agent", { agent_id: "agent-1" }, { "user-agent": bad });
+    const sent = requests[0]!.headers["x-bolna-mcp-client"];
+    assert.equal(sent, undefined, `${bad} -> ${sent}`);
+  }
+});
+
+test("initialize logs the client's name and version, sanitised, and nothing else", async () => {
+  const lines: unknown[][] = [];
+  const original = console.log;
+  console.log = (...a: unknown[]) => void lines.push(a);
+  try {
+    await rpc(full, "/api", "initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "Claude Code", version: "2.1.0", title: "bn-secret-should-not-appear" },
+    });
+  } finally {
+    console.log = original;
+  }
+  const init = lines.find((l) => l[0] === "[mcp] initialize");
+  assert.ok(init, "initialize line logged");
+  assert.deepEqual(init![1], { surface: "/api", client: "claude-code", clientVersion: "2.1.0" });
+  assert.ok(!JSON.stringify(lines).includes("secret-should-not-appear"));
+});
+
+test("clientName keeps only an app name", async () => {
+  const { clientName } = await import("../src/lib/mcp-call-context");
+  assert.equal(clientName("Claude-Code/2.1.0 (darwin)"), "claude-code");
+  assert.equal(clientName("node"), "node");
+  assert.equal(clientName("Mozilla/5.0 (X11)"), "mozilla");
+  assert.equal(clientName(null), undefined);
+  assert.equal(clientName("  "), undefined);
+  assert.equal(clientName("a".repeat(41)), undefined);
+  assert.equal(clientName("(only a comment)"), undefined);
+  assert.equal(clientName("some@email.com/1"), undefined);
+  for (const key of ["bn-abc123", "sa-abc123", "sk-abc123", "BN-ABC123/1.0"]) assert.equal(clientName(key), undefined, key);
 });
 
 test("concurrent tool calls each tag their own requests", async () => {

@@ -48,7 +48,9 @@ export default function PrivacyPolicy() {
       </p>
       <p>
         The server logs only operational metadata for each request: the tool
-        name called, the HTTP status returned, and the response latency. It
+        name called, the HTTP status returned, the response latency, and the
+        name of the client app that connected (for example claude-code or
+        cursor), read from its user agent and its initialize handshake. It
         never logs tool arguments — this means prompts, phone numbers, agent
         configurations, and call transcripts passing through a tool call are
         never written to any log.
@@ -86,7 +88,7 @@ export default function PrivacyPolicy() {
       <p>
         Because the server does not store request content or credentials,
         there is nothing to retain. The only data retained is the
-        operational metadata described above (tool name, status, latency),
+        operational metadata described above (tool name, client app name, status, latency),
         retained for standard infrastructure logging/debugging purposes.
       </p>
 

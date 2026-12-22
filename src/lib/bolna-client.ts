@@ -24,7 +24,7 @@ function buildUrl(path: string, query?: BolnaRequestOptions["query"]): string {
 
 /**
  * Identifies MCP traffic in the Bolna API's own request traces: which tool
- * made the call and from which surface. Tool and surface names only; never
+ * made the call, from which surface and by which client app. Names only; never
  * arguments or caller identity.
  */
 export function mcpRequestHeaders(): Record<string, string> {
@@ -33,6 +33,7 @@ export function mcpRequestHeaders(): Record<string, string> {
   if (call) {
     headers["X-Bolna-MCP-Tool"] = call.tool;
     headers["X-Bolna-MCP-Surface"] = call.surface;
+    if (call.client) headers["X-Bolna-MCP-Client"] = call.client;
   }
   return headers;
 }
