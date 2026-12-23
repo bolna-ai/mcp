@@ -224,7 +224,7 @@ export function registerDispositionsTools(server: McpServer) {
     {
       title: "Update disposition",
       description:
-        "Partially updates a disposition. If agent_id is provided and the disposition is shared across agents, this forks a private copy scoped to that agent instead of editing the shared original (Bolna's copy-on-write behavior) — the response indicates whether it updated in place or created a copy. Pass category_id (preferred over category name) to move the disposition into another of the agent's extraction categories; responses include category_id alongside the category name. An edit that a follow-up category depends on (making it free text, dropping an answer the follow-up lists, moving it into a loop) is refused with HTTP 400 and a message naming the follow-up.",
+        "Partially updates a disposition. If agent_id is provided and the disposition is shared across agents, this forks a private copy scoped to that agent instead of editing the shared original (Bolna's copy-on-write behavior) — the response indicates whether it updated in place or created a copy. Pass category_id (preferred over category name) to move the disposition into another of the agent's extraction categories; responses include category_id alongside the category name. The model is not set here: the extraction pass runs on the category's model, so change it with update_extraction_category. An edit that a follow-up category depends on (making it free text, dropping an answer the follow-up lists, moving it into a loop) is refused with HTTP 400 and a message naming the follow-up.",
       inputSchema: {
         disposition_id: dispositionIdSchema,
         agent_id: agentIdSchema.optional(),
@@ -237,7 +237,6 @@ export function registerDispositionsTools(server: McpServer) {
           .describe(
             "Move the disposition into this existing extraction category (preferred over category). Get IDs from list_extraction_categories. Pass either category_id or category, not both."
           ),
-        model: z.string().optional(),
         is_subjective: z.boolean().optional(),
         is_objective: z.boolean().optional(),
         subjective_type: subjectiveTypeSchema.optional(),
