@@ -141,16 +141,16 @@ function wrap(method: "tools/call" | "prompts/get", name: string, surface: strin
   };
 }
 
-/**
- * Gives every tool call and prompt get a span, without touching any tool file. Replaces
- * registerTool / registerPrompt on the server, so it must run before registerAllTools.
- */
 // The JSON-RPC id is chosen by the caller, so it is untrusted input: keep only short, plain ids.
 function safeRequestId(id: unknown): string | undefined {
   const v = String(id ?? "");
   return /^[A-Za-z0-9_-]{1,24}$/.test(v) && !/^(bn|sa|sk)-/.test(v) ? v : undefined;
 }
 
+/**
+ * Gives every tool call and prompt get a span, without touching any tool file. Replaces
+ * registerTool / registerPrompt on the server, so it must run before registerAllTools.
+ */
 export function instrumentMcpServer(server: McpServer, surface: string) {
   const s = server as any;
   const registerTool = s.registerTool.bind(server);
