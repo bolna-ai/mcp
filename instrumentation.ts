@@ -5,8 +5,10 @@
 // telemetry off. The sink and its credentials are env vars, so they change without a code change:
 //   OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL, OTEL_EXPORTER_OTLP_HEADERS (Authorization=Bearer <token>)
 import { registerOTel } from "@vercel/otel";
+import { mcpOnlySampler } from "./src/lib/otel-mcp";
 
 export function register() {
   if (!process.env.OTEL_EXPORTER_OTLP_ENDPOINT) return;
-  registerOTel({ serviceName: "bolna-mcp" });
+  // The sampler keeps everything except MCP tool and prompt spans from existing (no fetch URLs, no request spans).
+  registerOTel({ serviceName: "bolna-mcp", traceSampler: mcpOnlySampler });
 }

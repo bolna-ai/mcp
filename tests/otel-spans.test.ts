@@ -6,6 +6,7 @@ import { context, propagation, trace, SpanStatusCode, SpanKind } from "@opentele
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { mcpOnlySampler, MCP_SPAN_ATTRIBUTES } from "../src/lib/otel-mcp";
 
 const API_KEY = "bn-test-connection-key";
 const exporter = new InMemorySpanExporter();
@@ -13,7 +14,8 @@ const exporter = new InMemorySpanExporter();
 propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 // ...and so does the async context manager that makes the tool span "active" for code the handler calls.
 context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
-trace.setGlobalTracerProvider(new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }));
+// Same sampler as instrumentation.ts, so these tests see what production would export.
+trace.setGlobalTracerProvider(new BasicTracerProvider({ sampler: mcpOnlySampler, spanProcessors: [new SimpleSpanProcessor(exporter)] }));
 
 type Route = { POST: (req: Request) => Promise<Response> };
 let bolnaApi: http.Server;
@@ -200,4 +202,46 @@ test("a successful call carries no error attributes", async () => {
   await rpc(full, "/api", "tools/call", { name: "get_agent", arguments: { agent_id: "agent-1" } });
   const ok = mcpSpans()[0]!;
   for (const k of ["http.response.status_code", "app.mcp.error.reason", "app.mcp.error.code", "error.type"]) assert.equal(ok.attributes[k], undefined, k);
+});
+
+test("the sampler records MCP tool and prompt spans, and nothing else", () => {
+  const tracer = trace.getTracer("sampler-test");
+  const created = (name: string, attributes: Record<string, string>) => {
+    const span = tracer.startSpan(name, { attributes });
+    const recording = span.isRecording();
+    span.end();
+    return recording;
+  };
+  assert.equal(created("tools/call get_agent", { "mcp.method.name": "tools/call", "gen_ai.tool.name": "get_agent" }), true);
+  assert.equal(created("prompts/get p", { "mcp.method.name": "prompts/get", "gen_ai.prompt.name": "p" }), true);
+  // what @vercel/otel and Next.js create on their own: URLs with ids, queries and phone numbers
+  assert.equal(created("fetch GET https://api.bolna.ai/v2/agent/3f2b8c1e?token=bn-secret", { "http.url": "https://api.bolna.ai/v2/agent/3f2b8c1e?token=bn-secret" }), false);
+  assert.equal(created("POST /api/[transport]/route", { "http.target": "/api/mcp?x=1" }), false);
+  assert.equal(created("executing api route (app) /api/[transport]/route", {}), false);
+  // forged or odd MCP spans
+  assert.equal(created("tools/call Bad Name!", { "mcp.method.name": "tools/call", "gen_ai.tool.name": "Bad Name!" }), false);
+  assert.equal(created("tools/call x", { "mcp.method.name": "tools/call", "gen_ai.tool.name": "a".repeat(65) }), false);
+  assert.equal(created("resources/read x", { "mcp.method.name": "resources/read", "gen_ai.tool.name": "x" }), false);
+  assert.equal(created("tools/call x", { "mcp.method.name": "tools/call" }), false);
+  assert.equal(exporter.getFinishedSpans().filter((s) => !String(s.attributes["mcp.method.name"] ?? "").match(/^(tools\/call|prompts\/get)$/)).length, 0);
+});
+
+test("an MCP span only ever carries allowlisted attribute keys, on success, failure and hostile input", async () => {
+  const runs: [string, unknown, Record<string, string>][] = [
+    ["agent-1", 1, {}],
+    ["missing-agent", 2, {}],
+    ["broken-agent", 3, { "user-agent": "claude-code/2.1" }],
+    ["throttled-agent", "x-7", { "user-agent": "bn-secretsecretsecret1/1.0" }],
+    ["agent-1", "a b/c?d=1", { "user-agent": "node" }],
+  ];
+  const allowed = new Set<string>(MCP_SPAN_ATTRIBUTES);
+  exporter.reset();
+  for (const [agent, id, headers] of runs) {
+    await rpc(full, "/api", "tools/call", { name: "get_agent", arguments: { agent_id: agent } }, headers, id);
+  }
+  const spans = mcpSpans();
+  assert.equal(spans.length, runs.length);
+  for (const span of spans) {
+    for (const key of Object.keys(span.attributes)) assert.ok(allowed.has(key), `unexpected attribute on an MCP span: ${key}`);
+  }
 });

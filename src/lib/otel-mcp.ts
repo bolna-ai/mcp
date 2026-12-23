@@ -1,4 +1,5 @@
 import { context, propagation, trace, SpanKind, SpanStatusCode, type Context } from "@opentelemetry/api";
+import { SamplingDecision, type Sampler, type SamplingResult } from "@opentelemetry/sdk-trace-base";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { clientName } from "./mcp-call-context";
 
@@ -9,6 +10,44 @@ const tracer = trace.getTracer("bolna-mcp");
 const CALLER_ERRORS = new Set([-32700, -32600, -32601, -32602, -32002]);
 
 type Handler = (...args: any[]) => any;
+
+// Everything an MCP span may carry. Spans are created with exactly these keys (see wrap and
+// recordUpstreamError), and a test fails if a new key appears here without a deliberate change.
+export const MCP_SPAN_ATTRIBUTES = [
+  "mcp.method.name",
+  "gen_ai.tool.name",
+  "gen_ai.prompt.name",
+  "gen_ai.operation.name",
+  "app.mcp.surface",
+  "network.transport",
+  "app.mcp.client",
+  "jsonrpc.request.id",
+  "error.type",
+  "rpc.status_code",
+  "http.response.status_code",
+  "app.mcp.error.reason",
+  "app.mcp.error.code",
+] as const;
+
+const PLAIN_NAME = /^[a-z0-9_]{1,64}$/;
+const NOT_RECORDED: SamplingResult = { decision: SamplingDecision.NOT_RECORD };
+const RECORDED: SamplingResult = { decision: SamplingDecision.RECORD_AND_SAMPLED };
+
+/**
+ * Lets only MCP tool and prompt spans exist. Next.js request spans and every outgoing fetch span
+ * (their URLs carry ids, phone numbers and query strings) are never recorded, so they cannot be
+ * exported, and the collector on the other side does not have to redact them.
+ */
+export const mcpOnlySampler: Sampler = {
+  shouldSample(_context, _traceId, _spanName, _spanKind, attributes) {
+    const method = attributes?.["mcp.method.name"];
+    const nameKey = method === "tools/call" ? "gen_ai.tool.name" : method === "prompts/get" ? "gen_ai.prompt.name" : undefined;
+    if (!nameKey) return NOT_RECORDED;
+    const name = attributes?.[nameKey];
+    return typeof name === "string" && PLAIN_NAME.test(name) ? RECORDED : NOT_RECORDED;
+  },
+  toString: () => "McpOnlySampler",
+};
 
 // Why a call failed, as a fixed label. This is what we record instead of the error text: the text comes
 // from the Bolna API body or the caller's own input, so it can hold phone numbers, names or keys.
