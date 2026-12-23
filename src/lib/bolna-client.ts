@@ -1,4 +1,5 @@
 import { BolnaApiError, MissingApiKeyError } from "./errors";
+import { markUnreachable } from "./otel-mcp";
 import { currentMcpCall } from "./mcp-call-context";
 import { version } from "../../package.json";
 
@@ -56,13 +57,21 @@ export async function bolnaFetch<T = unknown>(
   const headers: Record<string, string> = { ...mcpRequestHeaders(), Authorization: `Bearer ${apiKey}` };
   if (!options.form) headers["Content-Type"] = "application/json";
 
-  const res = await fetch(buildUrl(path, options.query), {
-    method: options.method ?? "GET",
-    headers,
-    body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
-  });
-
-  const text = await res.text();
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(buildUrl(path, options.query), {
+      method: options.method ?? "GET",
+      headers,
+      body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+    });
+    text = await res.text();
+  } catch (err) {
+    // No complete answer from the API (network error, DNS, timeout, or the body died mid-read). Tag only;
+    // the error is rethrown untouched.
+    markUnreachable(err);
+    throw err;
+  }
   let parsed: unknown = undefined;
   if (text) {
     try {

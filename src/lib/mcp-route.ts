@@ -4,6 +4,7 @@ import { registerAllTools } from "../tools/index";
 import { SERVER_INSTRUCTIONS } from "../tools/prompts";
 import { verifyToken } from "./auth";
 import { clientName, trackMcpToolCalls, type McpSurface } from "./mcp-call-context";
+import { instrumentMcpServer } from "./otel-mcp";
 import { bodyPreview } from "./redact";
 
 export interface McpRouteOptions {
@@ -99,6 +100,7 @@ export function createBolnaMcpRoute({
   const handler = createMcpHandler(
     (server) => {
       trackMcpToolCalls(server, surface);
+      instrumentMcpServer(server, surface);
       configureServer?.(server);
       registerAllTools(server);
     },

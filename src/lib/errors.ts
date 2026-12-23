@@ -1,3 +1,5 @@
+import { recordEscapingError } from "./otel-mcp";
+
 /**
  * Error handling per bolna-mcp-tool-design.md §5:
  * - never return a bare "Internal Server Error"
@@ -102,6 +104,7 @@ export interface ToolErrorContext {
 
 /** Shapes any thrown error into an MCP CallToolResult with isError: true. */
 export function toErrorResult(err: unknown, context: ToolErrorContext = {}) {
+  recordEscapingError(err); // telemetry label for the error that actually leaves the tool; never reads the message
   return {
     content: [{ type: "text" as const, text: describeError(err, context) }],
     isError: true as const,
