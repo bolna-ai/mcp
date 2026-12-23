@@ -245,3 +245,76 @@ test("an MCP span only ever carries allowlisted attribute keys, on success, fail
     for (const key of Object.keys(span.attributes)) assert.ok(allowed.has(key), `unexpected attribute on an MCP span: ${key}`);
   }
 });
+
+// Drives the wrapper with a hand-made tool, to exercise failure paths real tools reach only indirectly.
+async function runFake(handler: () => Promise<unknown>) {
+  const { instrumentMcpServer } = await import("../src/lib/otel-mcp");
+  const handlers: Record<string, (...a: any[]) => Promise<any>> = {};
+  const fake: any = { registerTool: (n: string, _c: unknown, cb: any) => (handlers[n] = cb), registerPrompt: () => {} };
+  instrumentMcpServer(fake, "full");
+  fake.registerTool("fake_tool", {}, handler);
+  exporter.reset();
+  const result = await handlers.fake_tool!({}, {});
+  return { result, span: mcpSpans()[0]! };
+}
+
+test("a tool that recovers from an upstream error and succeeds carries no error labels", async () => {
+  const { bolnaFetch } = await import("../src/lib/bolna-client");
+  const { result, span } = await runFake(async () => {
+    try {
+      await bolnaFetch("/agent/missing-agent", API_KEY); // 404, handled
+    } catch {
+      /* optional lookup, carry on */
+    }
+    return { content: [{ type: "text", text: "ok" }] };
+  });
+  assert.equal(result.isError, undefined);
+  for (const k of ["http.response.status_code", "app.mcp.error.reason", "app.mcp.error.code", "error.type"]) assert.equal(span.attributes[k], undefined, k);
+  assert.notEqual(span.status.code, SpanStatusCode.ERROR);
+});
+
+test("a missing api key is labelled missing_api_key, not invalid_input", async () => {
+  const { bolnaFetch } = await import("../src/lib/bolna-client");
+  const { toErrorResult } = await import("../src/lib/errors");
+  const { span } = await runFake(async () => {
+    try {
+      await bolnaFetch("/agent/x", undefined);
+    } catch (err) {
+      return toErrorResult(err);
+    }
+  });
+  assert.equal(span.attributes["app.mcp.error.reason"], "missing_api_key");
+  assert.equal(span.attributes["error.type"], "tool_error");
+});
+
+test("an unreachable API is labelled upstream_unreachable, with no status and no error text", async () => {
+  const { bolnaFetch } = await import("../src/lib/bolna-client");
+  const { toErrorResult } = await import("../src/lib/errors");
+  const { span } = await runFake(async () => {
+    try {
+      await bolnaFetch("http://127.0.0.1:1/agent/x", API_KEY); // nothing listens on port 1
+    } catch (err) {
+      return toErrorResult(err);
+    }
+  });
+  assert.equal(span.attributes["app.mcp.error.reason"], "upstream_unreachable");
+  assert.equal(span.attributes["http.response.status_code"], undefined);
+  assert.ok(!JSON.stringify(span.attributes).includes("127.0.0.1"));
+});
+
+test("a failure with no recorded cause is labelled other", async () => {
+  const { span } = await runFake(async () => ({ isError: true, content: [{ type: "text", text: "nope" }] }));
+  assert.equal(span.attributes["app.mcp.error.reason"], "other");
+});
+
+test("only traceparent is read from _meta: a caller's tracestate is not exported", async () => {
+  const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+  await rpc(full, "/api", "tools/call", {
+    name: "get_agent",
+    arguments: { agent_id: "agent-1" },
+    _meta: { traceparent: `00-${traceId}-00f067aa0ba902b7-01`, tracestate: "vendor=customer-phone-919999000111" },
+  });
+  const span = mcpSpans()[0]!;
+  assert.equal(span.spanContext().traceId, traceId);
+  assert.equal(span.spanContext().traceState, undefined);
+});

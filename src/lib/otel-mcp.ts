@@ -1,4 +1,4 @@
-import { context, propagation, trace, SpanKind, SpanStatusCode, type Context } from "@opentelemetry/api";
+import { context, propagation, trace, SpanKind, SpanStatusCode, type Context, type Span } from "@opentelemetry/api";
 import { SamplingDecision, type Sampler, type SamplingResult } from "@opentelemetry/sdk-trace-base";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { clientName } from "./mcp-call-context";
@@ -65,28 +65,47 @@ function reasonFor(status: number): string {
   return "upstream_other";
 }
 
-const withReason = new WeakSet<object>();
+interface Failure { reason: string; status?: number; code?: string }
+// Held until the call's result is known: a tool may recover from an upstream error (for example a 404 on a
+// lookup it can do without) and still succeed, and then the span must carry no error labels.
+const failures = new WeakMap<object, Failure>();
 
-/**
- * Called where the Bolna API answers with an error. Labels the active tool span with the HTTP status,
- * a fixed reason and the API's short machine code. Never the message or the body.
- */
-export function recordUpstreamError(status: number, code?: string): void {
+function noteFailure(f: Failure): void {
   const span = trace.getActiveSpan();
   if (!span || !span.isRecording()) return;
-  span.setAttribute("http.response.status_code", status);
-  span.setAttribute("app.mcp.error.reason", reasonFor(status));
-  // The code is chosen by Bolna, not the caller, but keep it to a plain token anyway.
-  if (code && /^[A-Za-z0-9_.-]{1,64}$/.test(code)) span.setAttribute("app.mcp.error.code", code);
-  withReason.add(span);
+  failures.set(span, f);
 }
 
-// If the client sent W3C traceparent in params._meta, continue the client's trace.
+/**
+ * Called where the Bolna API answers with an error. Remembers the HTTP status, a fixed reason and the API's
+ * short machine code for the active tool span. Never the message or the body.
+ */
+export function recordUpstreamError(status: number, code?: string): void {
+  // The code is chosen by Bolna, not the caller, but keep it to a plain token anyway.
+  noteFailure({ reason: reasonFor(status), status, code: code && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : undefined });
+}
+
+/** For failures with no API answer: "missing_api_key" or "upstream_unreachable" (network error, no response). */
+export function recordFailureReason(reason: "missing_api_key" | "upstream_unreachable"): void {
+  noteFailure({ reason });
+}
+
+function applyFailure(span: Span): void {
+  const f = failures.get(span);
+  // Failed with no recorded cause: the tool itself rejected the call.
+  span.setAttribute("app.mcp.error.reason", f?.reason ?? "other");
+  if (f?.status !== undefined) span.setAttribute("http.response.status_code", f.status);
+  if (f?.code) span.setAttribute("app.mcp.error.code", f.code);
+}
+
+// If the client sent W3C traceparent in params._meta, continue the client's trace. Only traceparent is read:
+// tracestate is free text from the caller and would be exported with the span.
 function parentFrom(meta?: Record<string, unknown>): Context {
-  if (!meta) return context.active();
-  return propagation.extract(context.active(), meta, {
+  const traceparent = typeof meta?.traceparent === "string" ? meta.traceparent : undefined;
+  if (!traceparent) return context.active();
+  return propagation.extract(context.active(), { traceparent }, {
     keys: (c) => Object.keys(c),
-    get: (c, k) => (typeof c[k] === "string" ? (c[k] as string) : undefined),
+    get: (c, k) => (c as Record<string, string>)[k],
   });
 }
 
@@ -119,8 +138,7 @@ function wrap(method: "tools/call" | "prompts/get", name: string, surface: strin
       const result = await context.with(trace.setSpan(parent, span), () => handler(...args));
       if (result?.isError) {
         span.setAttribute("error.type", "tool_error");
-        // Failed without an upstream answer: the tool rejected the input itself.
-        if (!withReason.has(span)) span.setAttribute("app.mcp.error.reason", "invalid_input");
+        applyFailure(span);
         span.setStatus({ code: SpanStatusCode.ERROR });
       }
       return result;
@@ -130,7 +148,8 @@ function wrap(method: "tools/call" | "prompts/get", name: string, surface: strin
       if (code === undefined || !CALLER_ERRORS.has(code)) {
         const name = typeof err?.name === "string" && /^[A-Za-z0-9_.]{1,64}$/.test(err.name) ? err.name : "_OTHER";
         span.setAttribute("error.type", code !== undefined ? String(code) : name);
-        if (name === "MissingApiKeyError") span.setAttribute("app.mcp.error.reason", "missing_api_key");
+        if (name === "MissingApiKeyError") failures.set(span, { reason: "missing_api_key" });
+        applyFailure(span);
         // No message: it can contain customer data.
         span.setStatus({ code: SpanStatusCode.ERROR });
       }
