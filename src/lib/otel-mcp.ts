@@ -1,0 +1,123 @@
+import { context, propagation, trace, SpanKind, SpanStatusCode, type Context } from "@opentelemetry/api";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { clientName } from "./mcp-call-context";
+
+const tracer = trace.getTracer("bolna-mcp");
+
+// JSON-RPC codes for caller mistakes (bad params, unknown tool). The OTel MCP convention says
+// these are not server errors, so they must not inflate the error rate.
+const CALLER_ERRORS = new Set([-32700, -32600, -32601, -32602, -32002]);
+
+type Handler = (...args: any[]) => any;
+
+// Why a call failed, as a fixed label. This is what we record instead of the error text: the text comes
+// from the Bolna API body or the caller's own input, so it can hold phone numbers, names or keys.
+function reasonFor(status: number): string {
+  if (status === 400) return "bad_request";
+  if (status === 401) return "unauthorized";
+  if (status === 402) return "payment_required";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not_found";
+  if (status === 408) return "timeout";
+  if (status === 409) return "conflict";
+  if (status === 422) return "invalid_input";
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "upstream_error";
+  return "upstream_other";
+}
+
+const withReason = new WeakSet<object>();
+
+/**
+ * Called where the Bolna API answers with an error. Labels the active tool span with the HTTP status,
+ * a fixed reason and the API's short machine code. Never the message or the body.
+ */
+export function recordUpstreamError(status: number, code?: string): void {
+  const span = trace.getActiveSpan();
+  if (!span || !span.isRecording()) return;
+  span.setAttribute("http.response.status_code", status);
+  span.setAttribute("app.mcp.error.reason", reasonFor(status));
+  // The code is chosen by Bolna, not the caller, but keep it to a plain token anyway.
+  if (code && /^[A-Za-z0-9_.-]{1,64}$/.test(code)) span.setAttribute("app.mcp.error.code", code);
+  withReason.add(span);
+}
+
+// If the client sent W3C traceparent in params._meta, continue the client's trace.
+function parentFrom(meta?: Record<string, unknown>): Context {
+  if (!meta) return context.active();
+  return propagation.extract(context.active(), meta, {
+    keys: (c) => Object.keys(c),
+    get: (c, k) => (typeof c[k] === "string" ? (c[k] as string) : undefined),
+  });
+}
+
+function wrap(method: "tools/call" | "prompts/get", name: string, surface: string, handler: Handler): Handler {
+  // The SDK always passes `extra` as the LAST argument.
+  return async (...args: any[]) => {
+    const extra = args[args.length - 1] ?? {};
+    const parent = parentFrom(extra._meta);
+    const ua = extra.requestInfo?.headers?.["user-agent"];
+    const client = clientName(typeof ua === "string" ? ua : undefined);
+    const span = tracer.startSpan(
+      `${method} ${name}`,
+      {
+        kind: SpanKind.SERVER,
+        // Names only. Never arguments or results: api_key, phone numbers and transcripts would leak.
+        attributes: {
+          "mcp.method.name": method,
+          [method === "tools/call" ? "gen_ai.tool.name" : "gen_ai.prompt.name"]: name,
+          ...(method === "tools/call" ? { "gen_ai.operation.name": "execute_tool" } : {}),
+          "app.mcp.surface": surface,
+          "network.transport": "tcp",
+          ...(client ? { "app.mcp.client": client } : {}),
+          ...(safeRequestId(extra.requestId) ? { "jsonrpc.request.id": safeRequestId(extra.requestId) } : {}),
+        },
+      },
+      parent
+    );
+    try {
+      // Active span while the handler runs, so its fetch calls become child spans.
+      const result = await context.with(trace.setSpan(parent, span), () => handler(...args));
+      if (result?.isError) {
+        span.setAttribute("error.type", "tool_error");
+        // Failed without an upstream answer: the tool rejected the input itself.
+        if (!withReason.has(span)) span.setAttribute("app.mcp.error.reason", "invalid_input");
+        span.setStatus({ code: SpanStatusCode.ERROR });
+      }
+      return result;
+    } catch (err: any) {
+      const code = typeof err?.code === "number" ? err.code : undefined;
+      if (code !== undefined) span.setAttribute("rpc.status_code", String(code));
+      if (code === undefined || !CALLER_ERRORS.has(code)) {
+        const name = typeof err?.name === "string" && /^[A-Za-z0-9_.]{1,64}$/.test(err.name) ? err.name : "_OTHER";
+        span.setAttribute("error.type", code !== undefined ? String(code) : name);
+        if (name === "MissingApiKeyError") span.setAttribute("app.mcp.error.reason", "missing_api_key");
+        // No message: it can contain customer data.
+        span.setStatus({ code: SpanStatusCode.ERROR });
+      }
+      throw err;
+    } finally {
+      span.end();
+    }
+  };
+}
+
+/**
+ * Gives every tool call and prompt get a span, without touching any tool file. Replaces
+ * registerTool / registerPrompt on the server, so it must run before registerAllTools.
+ */
+// The JSON-RPC id is chosen by the caller, so it is untrusted input: keep only short, plain ids.
+function safeRequestId(id: unknown): string | undefined {
+  const v = String(id ?? "");
+  return /^[A-Za-z0-9_-]{1,24}$/.test(v) && !/^(bn|sa|sk)-/.test(v) ? v : undefined;
+}
+
+export function instrumentMcpServer(server: McpServer, surface: string) {
+  const s = server as any;
+  const registerTool = s.registerTool.bind(server);
+  s.registerTool = (name: string, config: unknown, cb: Handler, ...rest: unknown[]) =>
+    registerTool(name, config, wrap("tools/call", name, surface, cb), ...rest);
+  const registerPrompt = s.registerPrompt.bind(server);
+  s.registerPrompt = (name: string, config: unknown, cb: Handler, ...rest: unknown[]) =>
+    registerPrompt(name, config, wrap("prompts/get", name, surface, cb), ...rest);
+}

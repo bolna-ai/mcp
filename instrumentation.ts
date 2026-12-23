@@ -1,0 +1,12 @@
+// Next.js loads this once per function instance (cold start); later requests reuse it.
+// Spans leave each request over OTLP; counting happens downstream (see the telemetry design doc).
+// Kill switch: with no OTEL_EXPORTER_OTLP_ENDPOINT, no tracer provider is registered, the OTel API
+// stays a no-op, and tool calls run exactly as before. Removing the variable and redeploying turns
+// telemetry off. The sink and its credentials are env vars, so they change without a code change:
+//   OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL, OTEL_EXPORTER_OTLP_HEADERS (Authorization=Bearer <token>)
+import { registerOTel } from "@vercel/otel";
+
+export function register() {
+  if (!process.env.OTEL_EXPORTER_OTLP_ENDPOINT) return;
+  registerOTel({ serviceName: "bolna-mcp" });
+}

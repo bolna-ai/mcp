@@ -1,4 +1,5 @@
 import { BolnaApiError, MissingApiKeyError } from "./errors";
+import { recordUpstreamError } from "./otel-mcp";
 import { currentMcpCall } from "./mcp-call-context";
 import { version } from "../../package.json";
 
@@ -73,11 +74,13 @@ export async function bolnaFetch<T = unknown>(
   }
 
   if (!res.ok) {
-    throw new BolnaApiError(
+    const error = new BolnaApiError(
       res.status,
       parsed,
       res.headers.get("retry-after") ?? undefined
     );
+    recordUpstreamError(res.status, error.code);
+    throw error;
   }
 
   return parsed as T;
