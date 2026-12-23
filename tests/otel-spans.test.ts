@@ -131,9 +131,15 @@ test("the client app name from the user agent is on the span, key-shaped values 
   exporter.reset();
   await rpc(full, "/api", "tools/call", { name: "get_agent", arguments: { agent_id: "a" } }, { "user-agent": "bn-realkey123/1" });
   assert.equal(mcpSpans()[0]!.attributes["app.mcp.client"], undefined);
+  // A plain-looking token is still caller-controlled: only known client apps are named, the rest are "other".
+  for (const [ua, want] of [["cursor/0.50", "cursor"], ["codex-mcp-client/0.179.0", "codex-mcp-client"], ["919999000111/1.0", "other"], ["rahul-sharma/1", "other"]] as const) {
+    exporter.reset();
+    await rpc(full, "/api", "tools/call", { name: "get_agent", arguments: { agent_id: "a" } }, { "user-agent": ua });
+    assert.equal(mcpSpans()[0]!.attributes["app.mcp.client"], want, ua);
+  }
 });
 
-test("a traceparent in params._meta makes the tool span join the client's trace", async () => {
+test("every call is its own root trace: a caller's traceparent is not joined", async () => {
   const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
   await rpc(full, "/api", "tools/call", {
     name: "get_agent",
@@ -141,8 +147,8 @@ test("a traceparent in params._meta makes the tool span join the client's trace"
     _meta: { traceparent: `00-${traceId}-00f067aa0ba902b7-01` },
   });
   const span = mcpSpans()[0]!;
-  assert.equal(span.spanContext().traceId, traceId);
-  assert.equal(span.parentSpanContext?.spanId, "00f067aa0ba902b7");
+  assert.notEqual(span.spanContext().traceId, traceId);
+  assert.equal(span.parentSpanContext, undefined);
 });
 
 test("a caller mistake does not count as an error; a server fault does, without its message", async () => {
@@ -169,14 +175,13 @@ test("a caller mistake does not count as an error; a server fault does, without 
   assert.ok(!JSON.stringify({ a: boom!.attributes, s: boom!.status, e: boom!.events }).includes("+919999000111"));
 });
 
-test("jsonrpc.request.id is caller-controlled, so long, key-shaped or odd ids are dropped", async () => {
-  const cases: [unknown, boolean][] = [[7, true], ["abc-12", true], ["bn-secretsecretsecret", false], ["x".repeat(100), false], ["a b/c?d=e", false]];
-  for (const [id, keep] of cases) {
+test("the caller's JSON-RPC id is never exported, whatever it looks like", async () => {
+  for (const id of [7, "abc-12", 919999000111, "919999000111", "bn-secretsecretsecret"]) {
     exporter.reset();
     await rpc(full, "/api", "tools/call", { name: "get_agent", arguments: { agent_id: "agent-1" } }, {}, id);
-    const attr = mcpSpans()[0]!.attributes["jsonrpc.request.id"];
-    assert.equal(attr !== undefined, keep, `id ${JSON.stringify(id).slice(0, 30)}`);
-    if (attr !== undefined) assert.equal(attr, String(id));
+    const span = mcpSpans()[0]!;
+    assert.equal(span.attributes["jsonrpc.request.id"], undefined);
+    assert.ok(!JSON.stringify(span.attributes).includes("919999000111"));
   }
 });
 
@@ -307,14 +312,63 @@ test("a failure with no recorded cause is labelled other", async () => {
   assert.equal(span.attributes["app.mcp.error.reason"], "other");
 });
 
-test("only traceparent is read from _meta: a caller's tracestate is not exported", async () => {
-  const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+test("a caller's tracestate (in _meta) is not exported", async () => {
   await rpc(full, "/api", "tools/call", {
     name: "get_agent",
     arguments: { agent_id: "agent-1" },
-    _meta: { traceparent: `00-${traceId}-00f067aa0ba902b7-01`, tracestate: "vendor=customer-phone-919999000111" },
+    _meta: { traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", tracestate: "vendor=customer-phone-919999000111" },
   });
   const span = mcpSpans()[0]!;
-  assert.equal(span.spanContext().traceId, traceId);
   assert.equal(span.spanContext().traceState, undefined);
+});
+
+test("a tracestate inherited from the active context (HTTP headers) is not exported either", async () => {
+  const { propagation } = await import("@opentelemetry/api");
+  const inherited = propagation.extract(context.active(), {
+    traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    tracestate: "vendor=customer-phone-919999000111",
+  });
+  const { span } = await context.with(inherited, () => runFake(async () => ({ content: [{ type: "text", text: "ok" }] })));
+  assert.equal(span.spanContext().traceState, undefined);
+  assert.notEqual(span.spanContext().traceId, "4bf92f3577b34da6a3ce929d0e0e4736");
+});
+
+test("a handled upstream error followed by a different failure is labelled by the one that escapes", async () => {
+  const { bolnaFetch } = await import("../src/lib/bolna-client");
+  const { toErrorResult } = await import("../src/lib/errors");
+  const { span } = await runFake(async () => {
+    try {
+      await bolnaFetch("/agent/missing-agent", API_KEY); // 404, handled
+    } catch {
+      /* recovered */
+    }
+    return toErrorResult(new Error("local revision conflict")); // a different error leaves the tool
+  });
+  assert.equal(span.attributes["app.mcp.error.reason"], "other");
+  assert.equal(span.attributes["http.response.status_code"], undefined);
+  assert.equal(span.attributes["app.mcp.error.code"], undefined);
+});
+
+test("a response body that dies mid-read is labelled upstream_unreachable", async () => {
+  const { bolnaFetch } = await import("../src/lib/bolna-client");
+  const { toErrorResult } = await import("../src/lib/errors");
+  const broken = http.createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, { "content-length": "100", "content-type": "application/json" });
+    res.write("{");
+    setTimeout(() => res.destroy(), 20);
+  });
+  await new Promise<void>((resolve) => broken.listen(0, "127.0.0.1", resolve));
+  try {
+    const { span } = await runFake(async () => {
+      try {
+        await bolnaFetch(`http://127.0.0.1:${(broken.address() as AddressInfo).port}/agent/x`, API_KEY);
+      } catch (err) {
+        return toErrorResult(err);
+      }
+    });
+    assert.equal(span.attributes["app.mcp.error.reason"], "upstream_unreachable");
+  } finally {
+    broken.close();
+  }
 });

@@ -1,5 +1,5 @@
 import { BolnaApiError, MissingApiKeyError } from "./errors";
-import { recordFailureReason, recordUpstreamError } from "./otel-mcp";
+import { markUnreachable } from "./otel-mcp";
 import { currentMcpCall } from "./mcp-call-context";
 import { version } from "../../package.json";
 
@@ -49,10 +49,7 @@ export async function bolnaFetch<T = unknown>(
   apiKey: string | undefined,
   options: BolnaRequestOptions = {}
 ): Promise<T> {
-  if (!apiKey) {
-    recordFailureReason("missing_api_key");
-    throw new MissingApiKeyError();
-  }
+  if (!apiKey) throw new MissingApiKeyError();
 
   // For multipart requests, fetch must set its own Content-Type (with the
   // boundary) — setting it manually here would omit the boundary and break
@@ -61,19 +58,20 @@ export async function bolnaFetch<T = unknown>(
   if (!options.form) headers["Content-Type"] = "application/json";
 
   let res: Response;
+  let text: string;
   try {
     res = await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET",
       headers,
       body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     });
+    text = await res.text();
   } catch (err) {
-    // No answer from the API (network error, DNS, timeout). Label only; the error itself is rethrown untouched.
-    recordFailureReason("upstream_unreachable");
+    // No complete answer from the API (network error, DNS, timeout, or the body died mid-read). Tag only;
+    // the error is rethrown untouched.
+    markUnreachable(err);
     throw err;
   }
-
-  const text = await res.text();
   let parsed: unknown = undefined;
   if (text) {
     try {
@@ -84,13 +82,11 @@ export async function bolnaFetch<T = unknown>(
   }
 
   if (!res.ok) {
-    const error = new BolnaApiError(
+    throw new BolnaApiError(
       res.status,
       parsed,
       res.headers.get("retry-after") ?? undefined
     );
-    recordUpstreamError(res.status, error.code);
-    throw error;
   }
 
   return parsed as T;

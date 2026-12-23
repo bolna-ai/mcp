@@ -1,5 +1,5 @@
-import { context, propagation, trace, SpanKind, SpanStatusCode, type Context, type Span } from "@opentelemetry/api";
-import { SamplingDecision, type Sampler, type SamplingResult } from "@opentelemetry/sdk-trace-base";
+import { context, trace, SpanKind, SpanStatusCode, type Span } from "@opentelemetry/api";
+import { SamplingDecision, type ReadableSpan, type Sampler, type SamplingResult, type SpanProcessor } from "@opentelemetry/sdk-trace-base";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { clientName } from "./mcp-call-context";
 
@@ -12,7 +12,7 @@ const CALLER_ERRORS = new Set([-32700, -32600, -32601, -32602, -32002]);
 type Handler = (...args: any[]) => any;
 
 // Everything an MCP span may carry. Spans are created with exactly these keys (see wrap and
-// recordUpstreamError), and a test fails if a new key appears here without a deliberate change.
+// recordEscapingError), and a test fails if a new key appears here without a deliberate change.
 export const MCP_SPAN_ATTRIBUTES = [
   "mcp.method.name",
   "gen_ai.tool.name",
@@ -21,7 +21,6 @@ export const MCP_SPAN_ATTRIBUTES = [
   "app.mcp.surface",
   "network.transport",
   "app.mcp.client",
-  "jsonrpc.request.id",
   "error.type",
   "rpc.status_code",
   "http.response.status_code",
@@ -66,60 +65,84 @@ function reasonFor(status: number): string {
 }
 
 interface Failure { reason: string; status?: number; code?: string }
-// Held until the call's result is known: a tool may recover from an upstream error (for example a 404 on a
-// lookup it can do without) and still succeed, and then the span must carry no error labels.
-const failures = new WeakMap<object, Failure>();
 
-function noteFailure(f: Failure): void {
-  const span = trace.getActiveSpan();
-  if (!span || !span.isRecording()) return;
-  failures.set(span, f);
+// Errors from fetch() itself (network, DNS, timeout, a body that dies mid-read): no HTTP answer.
+const unreachable = new WeakSet<object>();
+export function markUnreachable(err: unknown): void {
+  if (err && typeof err === "object") unreachable.add(err);
 }
 
 /**
- * Called where the Bolna API answers with an error. Remembers the HTTP status, a fixed reason and the API's
- * short machine code for the active tool span. Never the message or the body.
+ * Names the failure by the error that actually leaves the tool, never by an earlier one the tool handled.
+ * Duck-typed on name, so this file does not import errors.ts (which calls it). No message is read.
  */
-export function recordUpstreamError(status: number, code?: string): void {
-  // The code is chosen by Bolna, not the caller, but keep it to a plain token anyway.
-  noteFailure({ reason: reasonFor(status), status, code: code && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : undefined });
+function classify(err: unknown): Failure {
+  const e = err as { name?: unknown; status?: unknown; code?: unknown } | null;
+  if (e && e.name === "MissingApiKeyError") return { reason: "missing_api_key" };
+  if (e && e.name === "BolnaApiError" && typeof e.status === "number") {
+    // The code is chosen by Bolna, not the caller, but keep it to a plain token anyway.
+    const code = typeof e.code === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(e.code) ? e.code : undefined;
+    return { reason: reasonFor(e.status), status: e.status, code };
+  }
+  if (e && typeof e === "object" && unreachable.has(e)) return { reason: "upstream_unreachable" };
+  return { reason: "other" };
 }
 
-/** For failures with no API answer: "missing_api_key" or "upstream_unreachable" (network error, no response). */
-export function recordFailureReason(reason: "missing_api_key" | "upstream_unreachable"): void {
-  noteFailure({ reason });
+// Held until the result is known, then written only if the call failed.
+const failures = new WeakMap<object, Failure>();
+
+/** Called by toErrorResult with the error that is about to be returned to the caller. */
+export function recordEscapingError(err: unknown): void {
+  const span = trace.getActiveSpan();
+  if (!span || !span.isRecording()) return;
+  failures.set(span, classify(err));
 }
 
 function applyFailure(span: Span): void {
-  const f = failures.get(span);
-  // Failed with no recorded cause: the tool itself rejected the call.
-  span.setAttribute("app.mcp.error.reason", f?.reason ?? "other");
-  if (f?.status !== undefined) span.setAttribute("http.response.status_code", f.status);
-  if (f?.code) span.setAttribute("app.mcp.error.code", f.code);
+  const f = failures.get(span) ?? { reason: "other" };
+  span.setAttribute("app.mcp.error.reason", f.reason);
+  if (f.status !== undefined) span.setAttribute("http.response.status_code", f.status);
+  if (f.code) span.setAttribute("app.mcp.error.code", f.code);
 }
 
-// If the client sent W3C traceparent in params._meta, continue the client's trace. Only traceparent is read:
-// tracestate is free text from the caller and would be exported with the span.
-function parentFrom(meta?: Record<string, unknown>): Context {
-  const traceparent = typeof meta?.traceparent === "string" ? meta.traceparent : undefined;
-  if (!traceparent) return context.active();
-  return propagation.extract(context.active(), { traceparent }, {
-    keys: (c) => Object.keys(c),
-    get: (c, k) => (c as Record<string, string>)[k],
-  });
+// Only these client apps are named on a span; the rest are "other". A User-Agent is caller-controlled, so a
+// plain-looking token can still be a phone number or a customer name.
+const KNOWN_CLIENTS = ["claude", "cursor", "codex", "openai", "chatgpt", "vscode", "visual-studio-code", "windsurf", "cline", "continue", "zed", "goose", "gemini", "opencode", "mcp-remote", "n8n", "postman", "curl", "node", "python", "undici"];
+function knownClient(client: string | undefined): string | undefined {
+  if (!client) return undefined;
+  return KNOWN_CLIENTS.find((k) => client === k || client.startsWith(k + "-") || client.startsWith(k + "_")) ? client : "other";
+}
+
+/**
+ * Defence in depth for what @vercel/otel adds on its own (on Vercel it copies http.user_agent, http.referer,
+ * vercel.request_id and the host onto the first span of a trace). Runs before the exporting processor and removes
+ * every attribute that is not on MCP_SPAN_ATTRIBUTES.
+ */
+export class AllowlistSpanProcessor implements SpanProcessor {
+  private allowed = new Set<string>(MCP_SPAN_ATTRIBUTES);
+  onStart(): void {}
+  onEnd(span: ReadableSpan): void {
+    const attrs = span.attributes as Record<string, unknown>;
+    for (const key of Object.keys(attrs)) if (!this.allowed.has(key)) delete attrs[key];
+  }
+  forceFlush(): Promise<void> { return Promise.resolve(); }
+  shutdown(): Promise<void> { return Promise.resolve(); }
 }
 
 function wrap(method: "tools/call" | "prompts/get", name: string, surface: string, handler: Handler): Handler {
   // The SDK always passes `extra` as the LAST argument.
   return async (...args: any[]) => {
     const extra = args[args.length - 1] ?? {};
-    const parent = parentFrom(extra._meta);
+    const parent = context.active();
     const ua = extra.requestInfo?.headers?.["user-agent"];
-    const client = clientName(typeof ua === "string" ? ua : undefined);
+    const client = knownClient(clientName(typeof ua === "string" ? ua : undefined));
     const span = tracer.startSpan(
       `${method} ${name}`,
       {
         kind: SpanKind.SERVER,
+        // Every call is its own trace. A caller's traceparent / tracestate is never joined (tracestate is free text),
+        // and two calls in one trace would end each other early inside @vercel/otel.
+        root: true,
         // Names only. Never arguments or results: api_key, phone numbers and transcripts would leak.
         attributes: {
           "mcp.method.name": method,
@@ -128,7 +151,6 @@ function wrap(method: "tools/call" | "prompts/get", name: string, surface: strin
           "app.mcp.surface": surface,
           "network.transport": "tcp",
           ...(client ? { "app.mcp.client": client } : {}),
-          ...(safeRequestId(extra.requestId) ? { "jsonrpc.request.id": safeRequestId(extra.requestId) } : {}),
         },
       },
       parent
@@ -148,7 +170,7 @@ function wrap(method: "tools/call" | "prompts/get", name: string, surface: strin
       if (code === undefined || !CALLER_ERRORS.has(code)) {
         const name = typeof err?.name === "string" && /^[A-Za-z0-9_.]{1,64}$/.test(err.name) ? err.name : "_OTHER";
         span.setAttribute("error.type", code !== undefined ? String(code) : name);
-        if (name === "MissingApiKeyError") failures.set(span, { reason: "missing_api_key" });
+        failures.set(span, classify(err));
         applyFailure(span);
         // No message: it can contain customer data.
         span.setStatus({ code: SpanStatusCode.ERROR });
@@ -158,12 +180,6 @@ function wrap(method: "tools/call" | "prompts/get", name: string, surface: strin
       span.end();
     }
   };
-}
-
-// The JSON-RPC id is chosen by the caller, so it is untrusted input: keep only short, plain ids.
-function safeRequestId(id: unknown): string | undefined {
-  const v = String(id ?? "");
-  return /^[A-Za-z0-9_-]{1,24}$/.test(v) && !/^(bn|sa|sk)-/.test(v) ? v : undefined;
 }
 
 /**
