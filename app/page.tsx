@@ -194,6 +194,10 @@ const TOOL_CATEGORIES: { category: string; tools: string[] }[] = [
     ],
   },
   {
+    category: "Migration",
+    tools: ["migrate_preview", "migrate_apply", "migrate_rollback"],
+  },
+  {
     category: "Account",
     tools: ["get_user_info"],
   },
