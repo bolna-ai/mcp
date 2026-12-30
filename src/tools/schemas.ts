@@ -1,3 +1,4 @@
+import { UnexpectedResponseError } from "../lib/errors";
 import { z } from "zod";
 
 // E.164: + followed by 1-15 digits, first digit non-zero.
@@ -111,7 +112,7 @@ export function asList<T>(value: unknown, endpoint: string): T[] {
     typeof value === "object" && value !== null
       ? `object with keys [${Object.keys(value as object).join(", ")}]`
       : `${typeof value} (${String(value).slice(0, 80)})`;
-  throw new Error(
+  throw new UnexpectedResponseError(
     `${endpoint} returned ${described} instead of a list. This is an upstream ` +
       `response-shape change; the tool expected a JSON array.`
   );
