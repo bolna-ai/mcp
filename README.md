@@ -350,6 +350,8 @@ claude mcp add --transport http bolna https://mcp.bolna.ai/api/mcp \
   --scope user
 ```
 
+> **Security note:** Passing your key inline with `--header` places it in shell history and the local process list (`ps`). On shared machines, prefer `./scripts/connect.sh` (which writes `~/.claude.json` with `0600` permissions without putting the key in command arguments) or the OAuth flow.
+
 or by hand-editing `~/.claude.json` (or `.mcp.json` for a project-scoped copy):
 
 ```json
