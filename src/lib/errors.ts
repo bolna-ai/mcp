@@ -18,6 +18,13 @@ export class MissingApiKeyError extends Error {
   }
 }
 
+export class UnexpectedResponseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnexpectedResponseError";
+  }
+}
+
 export class BolnaApiError extends Error {
   status: number;
   bolnaMessage: string;
@@ -113,6 +120,10 @@ export function toErrorResult(err: unknown, context: ToolErrorContext = {}) {
 
 function describeError(err: unknown, context: ToolErrorContext): string {
   if (err instanceof MissingApiKeyError) {
+    return err.message;
+  }
+
+  if (err instanceof UnexpectedResponseError) {
     return err.message;
   }
 
