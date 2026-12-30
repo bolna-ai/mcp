@@ -354,3 +354,18 @@ test("read-only tools never send creation_source", async () => {
     }
   }
 });
+
+test("create_trunk and update_trunk send transport tls and media_encryption", async () => {
+  const secure = { transport: "tls", media_encryption: "sdes" };
+  const created = await call(full, "/api", "create_trunk", { name: "t", ...secure });
+  assert.notEqual(created.res.result.isError, true, JSON.stringify(created.res));
+  assert.deepEqual(
+    (({ transport, media_encryption }) => ({ transport, media_encryption }))(JSON.parse(created.requests[0]!.body)),
+    secure
+  );
+
+  const updated = await call(full, "/api", "update_trunk", { trunk_id: "trunk-1", ...secure });
+  assert.notEqual(updated.res.result.isError, true, JSON.stringify(updated.res));
+  assert.equal(updated.requests[0]!.method, "PATCH");
+  assert.deepEqual(JSON.parse(updated.requests[0]!.body), secure);
+});

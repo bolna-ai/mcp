@@ -26,8 +26,8 @@ const errorResult = (text: string) => ({
 
 const PRESETS = ["plivo", "telnyx", "twilio", "exotel", "vobiz", "vonage", "custom"] as const;
 const CODECS = ["PCMU", "PCMA"] as const;
-// The API also accepts "tls" in its enum and then rejects it as unsupported.
-const TRANSPORTS = ["udp", "tcp"] as const;
+const TRANSPORTS = ["udp", "tcp", "tls"] as const;
+const MEDIA_ENCRYPTIONS = ["none", "sdes"] as const;
 const CALL_DIRECTIONS = ["all", "inbound", "outbound", "failed"] as const;
 
 const MAX_GATEWAYS = 8;
@@ -49,7 +49,19 @@ function presetSchema() {
 }
 
 function transportSchema() {
-  return z.enum(TRANSPORTS).describe("Transport for outbound calls to the carrier's gateways. Default udp.");
+  return z
+    .enum(TRANSPORTS)
+    .describe(
+      "Transport for outbound calls to the carrier's gateways. Default udp. With tls, set each gateway's port to the carrier's TLS port (usually 5061)."
+    );
+}
+
+function mediaEncryptionSchema() {
+  return z
+    .enum(MEDIA_ENCRYPTIONS)
+    .describe(
+      "Audio encryption. sdes encrypts call audio with SRTP (SDES keys): inbound calls offered without SRTP are rejected and outbound calls offer SRTP only. It needs transport tls, because the SRTP keys travel in the SIP messages. Default none."
+    );
 }
 
 function codecsSchema() {
@@ -62,7 +74,13 @@ function codecsSchema() {
 function gatewaySchema() {
   return z.object({
     host: z.string().min(1, "host is required").describe("The carrier's SIP host: an IPv4 address or DNS name."),
-    port: z.number().int().min(1).max(65535).optional().describe("Default 5060."),
+    port: z
+      .number()
+      .int()
+      .min(1)
+      .max(65535)
+      .optional()
+      .describe("Default 5060, whatever the trunk's transport; ports below 1024 are refused. Carriers usually take TLS on 5061."),
     priority: z
       .number()
       .int()
@@ -160,6 +178,7 @@ export function registerTrunksTools(server: McpServer) {
           .describe("Digest username your carrier issued for outbound calls. Set with auth_password."),
         auth_password: credentialSchema().optional().describe("Write-only; never returned."),
         transport: transportSchema().optional(),
+        media_encryption: mediaEncryptionSchema().optional(),
         outbound_leading_plus_enabled: z
           .boolean()
           .optional()
@@ -212,6 +231,7 @@ export function registerTrunksTools(server: McpServer) {
         auth_username: credentialSchema().nullable().optional(),
         auth_password: credentialSchema().nullable().optional(),
         transport: transportSchema().optional(),
+        media_encryption: mediaEncryptionSchema().optional(),
         outbound_leading_plus_enabled: z.boolean().optional(),
         codecs: codecsSchema().optional(),
         api_key: apiKeyOverrideSchema(),
@@ -472,7 +492,7 @@ export function registerTrunksTools(server: McpServer) {
     {
       title: "Get SIP trunk connection details",
       description:
-        "Returns the values to configure at your carrier: Bolna's SIP domain, the IPs to allowlist, the SIP port and transports, and the RTP media port range. The same for every trunk.",
+        "Returns the values to configure at your carrier: Bolna's SIP domain, the IPs to allowlist, the SIP port for UDP and TCP (port), the port for SIP over TLS (tls_port, null where TLS is not offered), the transports, and the RTP media port range. The same for every trunk.",
       inputSchema: { api_key: apiKeyOverrideSchema() },
       annotations: { title: "Get SIP trunk connection details", readOnlyHint: true, openWorldHint: true },
     },

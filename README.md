@@ -167,7 +167,7 @@ that respect tool annotations.
 | `remove_number_from_trunk` | Write, Destructive | Remove a number from a trunk. |
 | `assign_trunk_number_agent` | Write, Destructive | Set or clear the agent that answers a number's inbound calls. |
 | `list_trunk_calls` | Read | Recent calls on a trunk's numbers, with SIP codes. |
-| `get_trunk_connection_details` | Read | Bolna's SIP domain, IPs, port, transports and RTP range to configure at the carrier. |
+| `get_trunk_connection_details` | Read | Bolna's SIP domain, IPs, ports (including the TLS port), transports and RTP range to configure at the carrier. |
 | `start_trunk_test_call` | Write, Destructive | Ring a phone through the trunk with an echo test. |
 | `get_trunk_test_call` | Read | State of an outbound test call. |
 | `arm_trunk_inbound_test` | Write | Answer the trunk's next inbound call with an echo test instead of an agent. |
