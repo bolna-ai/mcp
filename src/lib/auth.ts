@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 
 /**
@@ -31,6 +32,61 @@ import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
  */
 
 const SUPABASE_ISSUER = "https://hbcyinehbjcanmnqywtg.supabase.co/auth/v1";
+const VERIFY_CACHE_MAX_TTL_MS = 5 * 60 * 1000;
+const VERIFY_CACHE_MAX_SIZE = 500;
+
+interface CachedAuth {
+  info: AuthInfo;
+  expiresAt: number;
+}
+
+const verifyCache = new Map<string, CachedAuth>();
+
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function decodeJwtExpMs(token: string): number | undefined {
+  const parts = token.split(".");
+  const payloadPart = parts[1];
+  if (parts.length !== 3 || !payloadPart) return undefined;
+  try {
+    const json = Buffer.from(payloadPart, "base64url").toString("utf8");
+    const payload = JSON.parse(json) as { exp?: unknown };
+    if (typeof payload.exp === "number" && Number.isFinite(payload.exp)) {
+      return payload.exp * 1000;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function getCached(cacheKey: string, now: number): AuthInfo | undefined {
+  const entry = verifyCache.get(cacheKey);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= now) {
+    verifyCache.delete(cacheKey);
+    return undefined;
+  }
+  return entry.info;
+}
+
+function setCached(cacheKey: string, info: AuthInfo, token: string, now: number): void {
+  const expMs = decodeJwtExpMs(token);
+  const maxExpiry = now + VERIFY_CACHE_MAX_TTL_MS;
+  const expiresAt = expMs !== undefined ? Math.min(expMs, maxExpiry) : maxExpiry;
+  if (expiresAt <= now) return;
+  if (verifyCache.size >= VERIFY_CACHE_MAX_SIZE) {
+    const oldest = verifyCache.keys().next().value;
+    if (oldest !== undefined) verifyCache.delete(oldest);
+  }
+  verifyCache.set(cacheKey, { info, expiresAt });
+}
+
+export function clearVerifyCache(): void {
+  verifyCache.clear();
+}
 
 export async function verifyToken(
   _req: Request,
@@ -46,23 +102,41 @@ export async function verifyToken(
     return { token: bearerToken, clientId: "direct-api-key", scopes: [] };
   }
 
+  const now = Date.now();
+  const cacheKey = hashToken(bearerToken);
+  const cached = getCached(cacheKey, now);
+  if (cached) return cached;
+
+  let res: Response;
   try {
-    const res = await fetch(`${SUPABASE_ISSUER}/oauth/userinfo`, {
+    res = await fetch(`${SUPABASE_ISSUER}/oauth/userinfo`, {
       headers: { Authorization: `Bearer ${bearerToken}` },
     });
-    if (!res.ok) return undefined;
+  } catch (err) {
+    const reason = err instanceof Error ? err.name : "UnknownError";
+    console.error("[mcp] supabase userinfo request failed", { reason });
+    throw new Error(`Supabase auth unavailable (${reason})`);
+  }
 
-    const userinfo = await res.json();
-    return {
-      token: bearerToken,
-      clientId:
-        typeof userinfo.sub === "string" ? userinfo.sub : "supabase-user",
-      scopes: [],
-      extra: { sub: userinfo.sub, email: userinfo.email },
-    };
-  } catch {
+  if (res.status === 401 || res.status === 403) {
+    console.warn("[mcp] supabase userinfo rejected token", { status: res.status });
     return undefined;
   }
+
+  if (!res.ok) {
+    console.error("[mcp] supabase userinfo unavailable", { status: res.status });
+    throw new Error(`Supabase auth unavailable (HTTP ${res.status})`);
+  }
+
+  const userinfo = await res.json();
+  const info: AuthInfo = {
+    token: bearerToken,
+    clientId: typeof userinfo.sub === "string" ? userinfo.sub : "supabase-user",
+    scopes: [],
+    extra: { sub: userinfo.sub, email: userinfo.email },
+  };
+  setCached(cacheKey, info, bearerToken, now);
+  return info;
 }
 
 export interface ToolExtra {
